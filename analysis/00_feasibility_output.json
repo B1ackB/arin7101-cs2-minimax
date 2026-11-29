@@ -1,0 +1,117 @@
+{
+  "command": "--reps 1000 --seed 7101",
+  "n_rounds_all": 697,
+  "n_after_S2_alive_ge4": 696,
+  "n_pistol_like_equipment_rule": 64,
+  "pistol_like_vs_original_flag": {
+    "false": {
+      "false": 631,
+      "true": 1
+    },
+    "true": {
+      "false": 2,
+      "true": 63
+    }
+  },
+  "n_main_sample": 632,
+  "main_S10_counts": {
+    "0": 388,
+    "1": 244
+  },
+  "all_S10_counts": {
+    "0": 413,
+    "1": 284
+  },
+  "label_agreement_main_10_vs_12": 0.8496835443037974,
+  "label_agreement_main_10_vs_15": 0.8259493670886076,
+  "label_agreement_all_10_vs_12": 0.860832137733142,
+  "label_agreement_all_10_vs_15": 0.836441893830703,
+  "labels_changed_if_dead_counted": 0,
+  "rounds_with_fewer_than_5_alive_at_10s": 27,
+  "main_sequences": 68,
+  "main_sequences_informative": 59,
+  "main_sequence_length_summary": {
+    "count": 68.0,
+    "mean": 9.26,
+    "std": 2.91,
+    "min": 2.0,
+    "25%": 7.0,
+    "50%": 11.0,
+    "75%": 11.0,
+    "max": 14.0
+  },
+  "main_transitions": 562,
+  "all_round_sequences": 68,
+  "all_round_transitions": 627,
+  "per_lineup_B_weighted_share_main": {
+    "count": 28.0,
+    "mean": 0.353,
+    "std": 0.176,
+    "min": 0.0,
+    "25%": 0.269,
+    "50%": 0.319,
+    "75%": 0.445,
+    "max": 0.7
+  },
+  "lineups_in_only_one_match": 11,
+  "rounds_of_single_match_lineups": 122,
+  "n_match_x_lineup_halves_main": 65,
+  "bomb_site_by_end_reason": {
+    "bomb_defused": {
+      "bombsite_b": 93,
+      "not_planted": 0
+    },
+    "bomb_exploded": {
+      "bombsite_b": 152,
+      "not_planted": 0
+    },
+    "ct_killed": {
+      "bombsite_b": 139,
+      "not_planted": 60
+    },
+    "t_killed": {
+      "bombsite_b": 0,
+      "not_planted": 212
+    },
+    "time_ran_out": {
+      "bombsite_b": 0,
+      "not_planted": 41
+    }
+  },
+  "prev_round_attack_site_counts": {
+    "B": 495,
+    "A": 109,
+    "Mid": 53,
+    "unknown": 40
+  },
+  "equal_payoff_LPM_FE_power": {
+    "0.00": {
+      "reject_H1": 0.044,
+      "TOST_equivalent": 0.372
+    },
+    "0.05": {
+      "reject_H1": 0.162,
+      "TOST_equivalent": 0.236
+    },
+    "0.10": {
+      "reject_H1": 0.566,
+      "TOST_equivalent": 0.045
+    },
+    "0.15": {
+      "reject_H1": 0.893,
+      "TOST_equivalent": 0.003
+    },
+    "0.20": {
+      "reject_H1": 0.98,
+      "TOST_equivalent": 0.0
+    }
+  },
+  "serial_runs_power_main": {
+    "+0.00": 0.05,
+    "+0.05": 0.532,
+    "+0.10": 0.987,
+    "+0.15": 1.0,
+    "-0.05": 0.495,
+    "-0.10": 0.969
+  }
+}
