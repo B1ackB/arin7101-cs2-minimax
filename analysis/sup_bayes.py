@@ -415,7 +415,7 @@ def main(quick):
     ci_margin = 1.96 * null_vi_sd * np.sqrt(1.0 + 1.0 / n_null)
     beta_vi_adj_ci95 = [round(beta_vi_adj - ci_margin, 4), round(beta_vi_adj + ci_margin, 4)]
     p_perm_vi = float((1 + np.sum(np.abs(null_vi - null_vi.mean()) >= np.abs(beta_vi_adj))) / (1 + n_null))
-    null_draws = rng.normal(null_vi.mean(), null_vi_sd, size=len(mp["beta"]))
+    null_draws = rng.normal(null_vi.mean(), null_vi_sd / np.sqrt(n_null), size=len(mp["beta"]))  # 偏差校正项本身的不确定性（均值的 SE）
     beta_adj = mp["beta"] - null_draws
     nuts_weak = res[0]
     lap_weak = [row for row in res if row["method"].startswith("Laplace")][0]
