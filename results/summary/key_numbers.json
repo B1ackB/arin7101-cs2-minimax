@@ -849,6 +849,22 @@
       "in_band": false
     },
     {
+      "test": "RQ2 null_iid_seq_x_econ2_stratperm_centered",
+      "type1": 0.047,
+      "reps": 1000,
+      "lo": 0.0339,
+      "hi": 0.0601,
+      "in_band": true
+    },
+    {
+      "test": "RQ2 econcycle_logOR2.0_stratperm_centered",
+      "type1": 0.04,
+      "reps": 1000,
+      "lo": 0.0279,
+      "hi": 0.0521,
+      "in_band": true
+    },
+    {
       "test": "RQ2b lose_shift_beta0.0_rho0.0 [map bootstrap CI, as pre-registered]",
       "type1": 0.215,
       "reps": 1000,

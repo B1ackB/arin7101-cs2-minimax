@@ -2,7 +2,7 @@
 run_all.py — 一键复现全部结果（E6 可复现性）
 
     python3 analysis/run_all.py            # 主分析 + 汇总 + 网页（约 2–4 分钟）
-    python3 analysis/run_all.py --full     # 另外重跑检验校准仿真（约 1 小时）
+    python3 analysis/run_all.py --full     # 另外重跑检验校准仿真（多进程并行；4 核约 20–30 分钟，单核约 1.5 小时）
     python3 analysis/run_all.py --check    # 跑完后与 results/summary/key_numbers_reference.json 比对
     python3 analysis/run_all.py --supp     # 另外运行冻结后补充分析（S_km、贝叶斯、2×2；需要 jax + numpyro，约 3 分钟）
 
@@ -40,21 +40,53 @@ STEPS = [
 CALIB = [
     ["sim_harness.py", "rq1", "--reps", "10000"],
     *[["sim_harness.py", "rq2", "--part", p, "--reps", "1000"]
-      for p in ["null", "econ1", "econ2", "power_a", "power_b", "mh", "mhperm0", "mhperm1", "mhperm2", "mhperm3"]],
-    ["sim_harness.py", "rq3", "--reps", "300"],
+      for p in ["null", "econ1", "econ2", "power_a", "power_b", "mh", "mhperm0", "mhperm1", "mhperm2", "mhperm3",
+                "centered"]],
+    ["sim_harness.py", "rq3", "--reps", "1000"],   # 与已提交结果一致：零模型 1,000 次，备择各 300 次
     *[["sim_harness.py", "rq3aligned", "--part", str(k)] for k in range(9)],
-    ["sim_harness.py", "plots"],
 ]
+CALIB_PLOTS = [["sim_harness.py", "plots"]]
 FINAL = [["make_summary.py"], ["build_web.py"]]
 SUPP = [["sup_skm.py"], ["sup_payoff2x2.py"], ["sup_multimap.py"], ["sup_bayes.py"]]
+
+
+def _env():
+    return {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8",
+            "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "1")}
+
+
+def run_parallel(cmds, jobs):
+    """校准各段互相独立（各写各的 CSV、各有自己的随机种子），并行运行；结果与串行完全相同（issue #4）。"""
+    t = time.time()
+    logdir = ROOT / "results" / "calibration" / "logs"
+    logdir.mkdir(parents=True, exist_ok=True)
+    pending, running, failed = list(cmds), [], []
+    print(f"\n>>> 并行运行 {len(cmds)} 个校准分段（{jobs} 个进程，日志在 results/calibration/logs/）", flush=True)
+    while pending or running:
+        while pending and len(running) < jobs:
+            c = pending.pop(0)
+            log = open(logdir / ("_".join(c).replace(".py", "").replace("--", "") + ".log"), "w", encoding="utf-8")
+            pr = subprocess.Popen([sys.executable, str(HERE / c[0]), *c[1:]], env=_env(), stdout=log, stderr=log,
+                                  cwd="/tmp" if Path("/tmp").exists() else None)
+            running.append((c, pr, log))
+        time.sleep(1)
+        for item in running[:]:
+            c, pr, log = item
+            if pr.poll() is not None:
+                log.close(); running.remove(item)
+                print(f"    {'完成' if pr.returncode == 0 else '失败'}：{' '.join(c)}", flush=True)
+                if pr.returncode:
+                    failed.append(c)
+    if failed:
+        sys.exit(f"失败：{failed}")
+    print(f"    校准全部完成（{time.time() - t:.0f}s）")
 
 
 def run(cmd):
     t = time.time()
     print(f"\n>>> {' '.join(cmd)}", flush=True)
     # PYTHONUTF8：中文 Windows（cp936）下子进程的 print/open 也统一用 UTF-8
-    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "1")}
-    r = subprocess.run([sys.executable, str(HERE / cmd[0]), *cmd[1:]], env=env,
+    r = subprocess.run([sys.executable, str(HERE / cmd[0]), *cmd[1:]], env=_env(),
                        cwd="/tmp" if Path("/tmp").exists() else None)
     if r.returncode:
         sys.exit(f"失败：{cmd}")
@@ -96,12 +128,19 @@ def main():
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--supp", action="store_true")
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="--full 时并行的进程数")
     a = ap.parse_args()
     if not (ROOT / "data/cs2-s-tier-demos/clean-v1/rounds.parquet").exists():
         sys.exit("找不到主数据 data/cs2-s-tier-demos/clean-v1/。请先运行：python3 analysis/download_data.py")
     if not a.full and not (ROOT / "results/calibration/type1_summary.csv").exists():
-        print("提示：results/calibration/ 中没有校准结果，汇总图会缺少校准部分；需要时加 --full 重跑校准（约 1 小时）")
-    for c in STEPS + (CALIB if a.full else []) + (SUPP if a.supp else []) + FINAL:
+        print("提示：results/calibration/ 中没有校准结果，汇总图会缺少校准部分；需要时加 --full 重跑校准（多进程并行）")
+    for c in STEPS:
+        run(c)
+    if a.full:
+        run_parallel(CALIB, a.jobs)
+        for c in CALIB_PLOTS:
+            run(c)
+    for c in (SUPP if a.supp else []) + FINAL:
         run(c)
     import shutil
     if shutil.which("node"):

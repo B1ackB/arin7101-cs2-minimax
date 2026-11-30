@@ -30,6 +30,10 @@ KEY_DIR = ROOT / "results" / "e1_answer_key_DO_NOT_OPEN"
 MID_PLACES = {"MidDoors", "Middle", "TopMid", "TopofMid", "Suicide", "Xbox", "Hole"}
 CT_PLACES = {"CTSpawn", "Side"}
 N_REVIEW = 60
+# 2026-11-30：第一批 60 回合（R01–R60，种子 7101）的答案表曾进入公开 git 历史，盲评失效。
+# 改用新种子重新抽样，并排除第一批回合；新编号为 V01–V60，避免与旧编号混淆。
+REVIEW_SEED = 20261130
+OLD_SAMPLE = ROOT / "results" / "e1_answer_key_DO_NOT_OPEN" / "answer_key_v1_leaked.csv"
 
 
 def kappa(a, b):
@@ -117,15 +121,23 @@ def draw(ax, pc, bg, pts, title):
 
 def review_kit(d, p10):
     key = ["map_uid", "real_round"]
-    rng = np.random.default_rng(SEED)
+    rng = np.random.default_rng(REVIEW_SEED)
+    old = set()
+    if OLD_SAMPLE.exists():
+        o = pd.read_csv(OLD_SAMPLE)
+        old = set(zip(o.map_uid, o.real_round))
+    fresh = ~pd.Series(list(zip(d.map_uid, d.real_round)), index=d.index).isin(old)
     picks = []
     for s in (0, 1):
-        idx = d.index[d.S_10 == s].values
+        idx = d.index[(d.S_10 == s) & fresh].values
         picks.append(d.loc[rng.choice(idx, N_REVIEW // 2, replace=False)])
-    smp = pd.concat(picks).sample(frac=1, random_state=SEED).reset_index(drop=True)
-    smp["review_id"] = [f"R{i:02d}" for i in range(1, len(smp) + 1)]
+    smp = pd.concat(picks).sample(frac=1, random_state=REVIEW_SEED).reset_index(drop=True)
+    smp["review_id"] = [f"V{i:02d}" for i in range(1, len(smp) + 1)]
+    assert not (set(zip(smp.map_uid, smp.real_round)) & old), "新样本不得与已泄露的第一批重叠"
     pc, bg = backdrop()
     img = OUT / "review_images"; img.mkdir(parents=True, exist_ok=True)
+    for f_old in img.glob("*.png"):          # 清掉旧图（含已泄露批次 R01–R60）
+        f_old.unlink()
     alive = p10[p10.alive]
     sheets = [plt.subplots(3, 4, figsize=(16, 13)) for _ in range(len(smp) // 12)]
     for i, r in smp.iterrows():
@@ -142,7 +154,8 @@ def review_kit(d, p10):
     KEY_DIR.mkdir(exist_ok=True)
     smp[["review_id"] + key + ["ct_slug", "B_10", "S_10"]].to_csv(KEY_DIR / "answer_key.csv", index=False)
     sheet = OUT / "rating_sheet.csv"
-    if sheet.exists() and pd.read_csv(sheet, dtype=str).iloc[:, 1:3].notna().any().any():
+    cur = pd.read_csv(sheet, dtype=str) if sheet.exists() else None
+    if cur is not None and cur.iloc[:, 1:3].notna().any().any() and list(cur.review_id) == list(smp.review_id):
         print("rating_sheet.csv 已有评分，保留不覆盖")
     else:
         rs = pd.DataFrame({"review_id": smp.review_id})

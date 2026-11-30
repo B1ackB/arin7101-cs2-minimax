@@ -147,7 +147,7 @@ CALLOUT_MAP = [
     ("MidDoors", "Mid Doors", (0, -18)),
     ("CTSpawn", "CT Spawn", (0, -20)),
     ("BombsiteA", "Bombsite A", (0, -22)),
-    ("LongA", "Long A", (-18, -96)),
+    ("LongA", "Long A", (18, -128)),
 ]
 
 
@@ -213,6 +213,30 @@ def fig_setups(d, pos):
                  fontweight="bold", x=0.01, ha="left")
     fig.tight_layout(rect=[0, 0, 1, 0.94])
     save(fig, OUT / "fig_setup_examples.png", pad_inches=0.16)
+
+
+def fig_label_example(d, pos):
+    """幻灯片用的标签示例：一个 B 侧重回合，B 区内的 CT 用蓝色、其余用灰色（不取自人工核验样本）。"""
+    from plotstyle import draw_radar, radar_xy
+    from data import B_PLACES
+    key = RES / "e1_answer_key_DO_NOT_OPEN" / "answer_key.csv"
+    used = set()
+    if key.exists():
+        kk = pd.read_csv(key); used = set(zip(kk.map_uid, kk.real_round))
+    cand = d[(d.S_10 == 1) & (d.B_10 == 2) & (d.alive_10 == 5)]
+    cand = cand[[(m_, r_) not in used for m_, r_ in zip(cand.map_uid, cand.real_round)]]
+    row = cand.sample(1, random_state=SEED).iloc[0]
+    q = pos[(pos.map_uid == row.map_uid) & (pos.real_round == row.real_round) & pos.alive]
+    inB = q.place.isin(B_PLACES).values
+    fig, ax = plt.subplots(figsize=(7, 7.3))
+    draw_radar(ax, crop=(30, 1000, 15, 1010))
+    x, y = radar_xy(q.X.values, q.Y.values)
+    ax.scatter(x[~inB], y[~inB], s=160, c=PC["grey"], edgecolors="white", linewidths=1.8, zorder=3, label="other CTs")
+    ax.scatter(x[inB], y[inB], s=160, c=PC["B"], edgecolors="white", linewidths=1.8, zorder=4,
+               label=f"CTs in the B area ({int(inB.sum())})")
+    ax.set_title(f"{row.ct_slug}, round {row.real_round}: B area = {int(inB.sum())} → B-heavy", fontsize=15)
+    ax.legend(loc="lower left", fontsize=12, framealpha=0.9)
+    fig.tight_layout(); save(fig, OUT / "fig_label_example.png")
 
 
 def fig_overview(k):
@@ -608,6 +632,7 @@ def main():
     fig_sample_flow(k)
     fig_setups(d, pos)
     fig_overview(k)
+    fig_label_example(d, pos)
     fig_rq2e(k, d)
     fig_rq4(k, d)
     fig_triangulation(k, supp)

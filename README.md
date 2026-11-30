@@ -17,6 +17,7 @@
 | 交付物 | 位置 | 用途 |
 |---|---|---|
 | 项目报告 | [项目报告/项目报告.docx](项目报告/项目报告.docx)、[项目报告.pdf](项目报告/项目报告.pdf) | 23 页完整报告（含冻结后补充分析 8.1 节）；附录 C 是幻灯片与视频的逐页素材对照 |
+| 英文幻灯片 | [汇报幻灯片/CS2_Minimax_Slides.pptx](汇报幻灯片/CS2_Minimax_Slides.pptx)、[.pdf](汇报幻灯片/CS2_Minimax_Slides.pdf) | 20 页 16:9，含英文讲稿备注；数字自动读取结果文件，`node analysis/build_slides.js` 重新生成 |
 | 交互网页 | `web/index.html` | 回合战术板、结论、数据、方法、校准、各研究问题结果；可用于录屏 |
 | 实验过程与结果 | [项目文档/07_实验过程与结果.md](项目文档/07_实验过程与结果.md) | 实验流程和结果的文字总入口 |
 | 结果文件 | `results/` | 所有结果表、原始图（英文 16:9）、各部分 notes.md、偏离记录 |
@@ -75,7 +76,7 @@ python3 analysis/run_all.py --check
 - 大约需要 1 分钟。
 - 会依次运行：数据模块、标签有效性、RQ1、RQ2、RQ2b、RQ3、汇总图，最后生成网页。
 - 加 `--check` 时，跑完会和 `results/summary/key_numbers_reference.json` 比对，正常输出“复现检查：全部一致”。
-- 加 `--full` 时，还会重跑检验校准的模拟，约 1 小时，一般不需要。
+- 加 `--full` 时，还会重跑检验校准的模拟（多进程并行，4 核约 20–30 分钟；`--jobs N` 指定进程数），一般不需要。
 - 加 `--supp` 时，还会运行冻结后补充分析（无监督站位、2×2 收益矩阵、跨地图、贝叶斯），约 5 分钟。贝叶斯部分需要先 `pip install jax==0.6.2 numpyro==0.19.0`。
 
 ### 5.（可选）重新生成 Word 报告
@@ -146,8 +147,8 @@ cd .. && node analysis/build_report.js     # 输出到 项目报告/项目报告
 
 ### 待办
 
-1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图，独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后计算人工判断与标签之间的 κ。答案在 `results/e1_answer_key_DO_NOT_OPEN/answer_key.csv`（不入库，评审在自己的克隆里看不到；注意它在 2026-11-30 之前的 git 历史里出现过，评审请不要翻历史）。两人都填完后运行 `python3 analysis/e1_human_kappa.py` 计算 κ（标准 ≥ 0.7）。重跑 `run_all.py` 不会覆盖已填写的评分表。
-2. **幻灯片与视频：**按报告附录 C 制作，共 19 页，约 17–18 分钟，每人讲一段并出镜。
+1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图（V01–V60），独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后计算人工判断与标签之间的 κ。答案在 `results/e1_answer_key_DO_NOT_OPEN/answer_key.csv`（不入库，评审在自己的克隆里看不到。2026-11-30 已用新种子重新抽样：git 历史里能找到的是作废的第一批 R01–R60，与本批没有重叠）。两人都填完后运行 `python3 analysis/e1_human_kappa.py` 计算 κ（标准 ≥ 0.7）。重跑 `run_all.py` 不会覆盖已填写的评分表。
+2. **幻灯片与视频：**英文幻灯片已生成（`汇报幻灯片/`，20 页，每页有讲稿备注），首页组员姓名需要补上。视频约 17–18 分钟，每人讲一段并出镜。
 3. **提交前：**逐条核对参考文献的卷期和页码；在 Google Scholar 上再检索一次相关工作，并记录检索日期。
 
 ---
@@ -207,11 +208,11 @@ Final Project/
 │   └── summary/            ← 关键数字、补充图、网页数据
 ├── data/                   ← 主数据（约 1.6 GB，不入库）
 ├── tmp/                    ← 本地临时文件（TAGNet 对照数据等，不入库）
-├── 参考资料/  作者邮件/  课程要求/
+├── 参考资料/  课程要求/     ← 作者邮件/ 只在本地（含个人邮箱，已加入 .gitignore）
 ```
 
 ## 七、原始材料
 
 - [TAGNet 论文（作者托管版，13 页）](<参考资料/TAGNet-CS2/TAGNet_ToG_final定稿.pdf>)
-- [原作者邮件回复](<作者邮件/回复- Inquiry About TAGNet-CS2 Dataset Preparation and Academic Research Use.eml>)
+- [原作者邮件回复摘要](参考资料/作者邮件摘要.md)（原邮件含个人邮箱，只保存在本地，不入库）
 - [课程项目要求](<课程要求/ARIN_7101_Final_Project_Guidance.pdf>)
