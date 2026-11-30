@@ -1,0 +1,4 @@
+scenario,reps,perms,reject,ci_lo,ci_hi,test
+null_iid_seq_x_econ2_stratperm,1000,999,0.043,0.030426787140909448,0.055573212859090546,stratified perm (equal-tail)
+null_iid_seq_x_econ2_stratperm_absZ,1000,999,0.051,0.03736439959517733,0.06463560040482266,stratified perm (|Z|)
+null_iid_seq_x_econ2_normalapprox_unstratZ,1000,999,0.222,0.1962413939507589,0.2477586060492411,normal approx (unstratified Z)

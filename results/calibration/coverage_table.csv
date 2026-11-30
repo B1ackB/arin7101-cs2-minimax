@@ -1,0 +1,18 @@
+target,true,reps,coverage,"pass_[0.93,0.97]"
+"RQ1 beta1 (2-way CI, t71)",0.0,10000,0.9423,True
+"RQ1 beta1 (2-way CI, t71)",0.0,10000,0.9409,True
+"RQ1 beta1 (2-way CI, t71)",0.0,10000,0.9415,True
+"RQ1 beta1 (2-way CI, t71)",0.01,10000,0.9385,True
+"RQ1 beta1 (2-way CI, t71)",0.02,10000,0.9439,True
+"RQ1 beta1 (2-way CI, t71)",0.03,10000,0.9433,True
+"RQ1 beta1 (2-way CI, t71)",0.04,10000,0.9392,True
+"RQ1 beta1 (2-way CI, t71)",0.05,10000,0.937,True
+RQ2b Delta_MH (lose_shift_beta0.0_rho0.0),0.0,1000,0.785,False
+RQ2b Delta_MH (lose_shift_beta0.05_rho0.0),0.0,1000,0.796,False
+RQ2b Delta_MH (lose_shift_beta0.05_rho0.3),0.0,1000,0.874,False
+RQ2b Delta_MH (lose_shift_beta0.05_rho0.6),0.0,1000,0.928,False
+RQ3 LLS CI covers E[LLS] (kappa=0.0),-0.0003814060924375,1000,0.96,True
+RQ3 LLS CI covers 0 (null; E[LLS]<0 due to overfit),0.0,1000,0.645,False
+RQ3 LLS CI covers E[LLS] (kappa=0.1),0.0005912085589384,300,0.9266666666666666,False
+RQ3 LLS CI covers E[LLS] (kappa=0.2),0.0036462604518809,300,0.9366666666666666,True
+RQ3 LLS CI covers E[LLS] (kappa=0.3),0.008777115310804,300,0.95,True

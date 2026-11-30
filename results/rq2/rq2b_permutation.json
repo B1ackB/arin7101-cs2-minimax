@@ -1,0 +1,11 @@
+{
+  "test": "RQ2b lose-shift, Δ_MH (strata S_{t-1}×econ2_t), permutation within seq×econ2, Y fixed",
+  "B": 10000,
+  "delta_MH_obs_pp": 1.747,
+  "delta_minus_perm_mean_pp": 1.018,
+  "p_two_sided": 0.2744,
+  "null_centered_95pct_band_pp": [
+    -1.824,
+    1.807
+  ]
+}

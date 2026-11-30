@@ -1,0 +1,12 @@
+scenario,reps,perms,reject,ci_lo,ci_hi,test
+null_iid_seq_x_econ2_stratperm,1000,999,0.043,0.0304267871409094,0.0555732128590905,stratified perm (equal-tail)
+null_iid_seq_x_econ2_stratperm_absZ,1000,999,0.051,0.0373643995951773,0.0646356004048226,stratified perm (|Z|)
+null_iid_seq_x_econ2_normalapprox_unstratZ,1000,999,0.222,0.1962413939507589,0.2477586060492411,normal approx (unstratified Z)
+econcycle_logOR1.0_stratperm,1000,999,0.048,0.034750631954693,0.0612493680453069,stratified perm (equal-tail)
+econcycle_logOR1.0_stratperm_absZ,1000,999,0.046,0.0330159800369839,0.058984019963016,stratified perm (|Z|)
+econcycle_logOR1.0_unstratperm,1000,999,0.064,0.0488300558208014,0.0791699441791985,unstratified perm
+econcycle_logOR1.0_normalapprox_unstratZ,1000,999,0.059,0.0443958296914888,0.0736041703085112,normal approx (unstratified Z)
+econcycle_logOR2.0_stratperm,1000,999,0.052,0.038238622394542,0.0657613776054579,stratified perm (equal-tail)
+econcycle_logOR2.0_stratperm_absZ,1000,999,0.052,0.038238622394542,0.0657613776054579,stratified perm (|Z|)
+econcycle_logOR2.0_unstratperm,1000,999,0.323,0.2940164440828942,0.3519835559171058,unstratified perm
+econcycle_logOR2.0_normalapprox_unstratZ,1000,999,0.334,0.3047674689703406,0.3632325310296594,normal approx (unstratified Z)

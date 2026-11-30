@@ -1,0 +1,187 @@
+{
+  "command": "--reps 1000 --seed 7101",
+  "G1_scale": {
+    "dust2_maps": 764,
+    "dust2_matches": 764,
+    "events": 54,
+    "rounds": 16401,
+    "maps_by_year": {
+      "2024.0": 135,
+      "2025.0": 302,
+      "2026.0": 327
+    },
+    "illegal_score_maps": 1,
+    "flag_counts": {
+      "": 736,
+      "restart": 26,
+      "illegal_score,restart": 1,
+      "overlap_dropped": 1
+    },
+    "distinct_teams": 72
+  },
+  "G2_fields": {
+    "rounds_with_ct_positions_at_10s": 16395,
+    "ct_rows_per_round_at_10s": {
+      "5": 16395
+    },
+    "ct_alive_at_10s_distribution": {
+      "0": 6,
+      "2": 2,
+      "3": 17,
+      "4": 822,
+      "5": 15554
+    },
+    "ct_places_at_10s_not_in_area_map": [],
+    "ct_rows_place_missing_at_10s": 0,
+    "ct_eq_definition_check": "ct_eq == mean freeze-end equip per CT player (verified against round_players)",
+    "pistol_flag_equals_round_1_or_13": true,
+    "pistol_rounds": 1527,
+    "ct_eq_pistol_mean": 876.8500327439424,
+    "rounds_ct_n_not_5": 0,
+    "rounds_t_n_not_5": 26
+  },
+  "G3_bombsite": {
+    "rounds_bomb_site_x_reason": {
+      "bomb_defused": {
+        "NA": 0,
+        "bombsite_a": 1,
+        "bombsite_b": 1911,
+        "not_planted": 0
+      },
+      "bomb_exploded": {
+        "NA": 0,
+        "bombsite_a": 3,
+        "bombsite_b": 3344,
+        "not_planted": 0
+      },
+      "ct_killed": {
+        "NA": 0,
+        "bombsite_a": 3,
+        "bombsite_b": 3285,
+        "not_planted": 1596
+      },
+      "t_killed": {
+        "NA": 11,
+        "bombsite_a": 0,
+        "bombsite_b": 0,
+        "not_planted": 5337
+      },
+      "time_ran_out": {
+        "NA": 0,
+        "bombsite_a": 0,
+        "bombsite_b": 0,
+        "not_planted": 910
+      }
+    },
+    "round_bomb_site_counts": {
+      "A": 5081,
+      "B": 3859
+    },
+    "plant_rounds_without_round_bomb_row": 7,
+    "plant_rate": 0.5450887141027986
+  },
+  "G4_sample_flow": {
+    "S1_all_rounds": 16401,
+    "S1b_legal_maps": 16400,
+    "S1c_has_positions_10s": 16394,
+    "S2_ct_alive_ge4": 16375,
+    "S3_non_pistol": 14851
+  },
+  "G4_labels": {
+    "B10_count_distribution_main": {
+      "0": 1284,
+      "1": 7420,
+      "2": 5493,
+      "3": 654
+    },
+    "S10_counts_main": {
+      "0": 8704,
+      "1": 6147
+    },
+    "agreement_10_vs_5": 0.5860884788903105,
+    "agreement_10_vs_15": 0.8119318564406437,
+    "agreement_10_vs_20": 0.7497811595178776,
+    "per_team_B_share": {
+      "count": 72.0,
+      "mean": 0.404,
+      "std": 0.129,
+      "min": 0.125,
+      "25%": 0.333,
+      "50%": 0.408,
+      "75%": 0.475,
+      "max": 1.0
+    },
+    "teams_with_ge_50_ct_rounds": 42,
+    "halves_map_x_ct_team": 1524
+  },
+  "G5_sequences": {
+    "n": 1617,
+    "informative": 1522,
+    "transitions": 13191,
+    "length": {
+      "count": 1617.0,
+      "mean": 9.16,
+      "std": 3.04,
+      "min": 2.0,
+      "25%": 7.0,
+      "50%": 11.0,
+      "75%": 11.0,
+      "max": 14.0
+    }
+  },
+  "G6_tagnet_overlap": {
+    "tagnet_maps": 33,
+    "matched_maps": 27,
+    "unmatched_tagnet_maps": [
+      "fut-vs-furia_dust2",
+      "inner-circle-vs-spirit_dust2",
+      "monte-vs-natus-vincere_dust2",
+      "navi-vs-aurora_dust2",
+      "parivision-vs-astralis_dust2",
+      "virtus-pro-vs-vitality_dust2"
+    ],
+    "rounds_compared": 582,
+    "B10_count_exact_agreement": 0.9845360824742269,
+    "S10_label_agreement": 0.9896907216494846,
+    "main_rounds_in_tagnet_maps": 545
+  },
+  "G7_power_rq1_LPM_FE_cluster_match": {
+    "0.000": {
+      "reject_H1": 0.042,
+      "TOST_equivalent_5pp": 1.0,
+      "TOST_equivalent_10pp": 1.0
+    },
+    "0.020": {
+      "reject_H1": 0.56,
+      "TOST_equivalent_5pp": 0.964,
+      "TOST_equivalent_10pp": 1.0
+    },
+    "0.030": {
+      "reject_H1": 0.89,
+      "TOST_equivalent_5pp": 0.729,
+      "TOST_equivalent_10pp": 1.0
+    },
+    "0.040": {
+      "reject_H1": 0.985,
+      "TOST_equivalent_5pp": 0.336,
+      "TOST_equivalent_10pp": 1.0
+    },
+    "0.050": {
+      "reject_H1": 1.0,
+      "TOST_equivalent_5pp": 0.057,
+      "TOST_equivalent_10pp": 1.0
+    },
+    "0.075": {
+      "reject_H1": 1.0,
+      "TOST_equivalent_5pp": 0.0,
+      "TOST_equivalent_10pp": 0.918
+    }
+  },
+  "G7_power_rq2_runs": {
+    "+0.000": 0.044,
+    "+0.020": 0.98,
+    "+0.030": 1.0,
+    "-0.020": 0.982,
+    "-0.030": 1.0
+  }
+}

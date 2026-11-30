@@ -1,0 +1,5 @@
+scenario,reps,perms,reject,ci_lo,ci_hi,test,delta
+markov_delta-0.03,500,999,1.0,1.0,1.0,stratified perm,-0.03
+markov_delta+0.03,500,999,1.0,1.0,1.0,stratified perm,0.03
+markov_delta-0.05,500,999,1.0,1.0,1.0,stratified perm,-0.05
+markov_delta+0.05,500,999,1.0,1.0,1.0,stratified perm,0.05

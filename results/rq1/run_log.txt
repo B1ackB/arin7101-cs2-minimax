@@ -1,0 +1,74 @@
+main sample: n=14851, maps=763, teams=72, halves=1524; S_10=1 share=0.4139; CT win=0.4957
+
+=== Sanity checks (simulated) ===
+one-way: own SE [0.09322 0.03147 0.03264] vs statsmodels [0.09322 0.03147 0.03264]; max|diff|=2.64e-16
+two-way: own SE [0.22748 0.0565  0.04558] vs statsmodels [0.22748 0.0565  0.04558]; max|diff|=4.72e-16  (statsmodels also applies per-dimension G/(G-1) corrections)
+within vs dummy-LSDV beta: 0.542156 vs 0.542156
+null rejection (G_team=25, halves nested, 500 reps): WCR(B=199) 0.048; analytic team-cluster t 0.058  (MC SE ≈ 0.010)
+
+=== RQ0 ===
+teams with >=50 CT rounds: 42; share_B range 0.190–0.566; pooled 0.414
+RI logit (ML, Gauss–Hermite 30): mu=-0.393, sigma=0.269 [0.164,0.442], var=0.072, ICC(latent)=0.022, LRT=157.0, p=2.59e-36
+BinomialBayesMixedGLM (VB): mu=-0.390, sigma=0.279
+
+=== RQ1 primary ===
+two-way info: G_map=763, G_team=72, G_int=1507, min eig=3.631e-06, clipped=False
+      term      coef  se_twoway          t            p
+      S_10  0.001233   0.006684   0.184501 8.541465e-01
+   ct_eq_z  0.113763   0.004311  26.388537 1.984102e-38
+    t_eq_z -0.121862   0.004132 -29.488978 1.429348e-41
+score_diff -0.092004   0.002731 -33.682816 2.115513e-45
+        ot  0.005991   0.013602   0.440484 6.609248e-01
+WCR bootstrap (team clusters, Webb, 9999)...
+{
+ "spec": "主模型：LPM + 对局FE，双向聚类(map×team)",
+ "beta_pp": 0.12332,
+ "se_pp": 0.6684,
+ "ci95_lo": -1.20944,
+ "ci95_hi": 1.45608,
+ "ci90_lo": -0.99064,
+ "ci90_hi": 1.23728,
+ "t": 0.1845,
+ "df_t": 71,
+ "p": 0.85415,
+ "n": 14834,
+ "n_half": 1507,
+ "n_map": 763,
+ "n_team": 72,
+ "tost5_p": 0.0,
+ "tost5_equiv": true,
+ "tost10_p": 0.0,
+ "tost10_equiv": true,
+ "se_map_pp": 0.75976,
+ "se_team_pp": 0.6793,
+ "se_iid_pp": 0.77321,
+ "design_effect": 0.74728,
+ "mde80_pp": 1.8953,
+ "min_eig": 0.0,
+ "psd_clipped": false,
+ "df_note": "t 分布, df = min(G_map, G_team) − 1",
+ "wcr_p": 0.8578,
+ "wcr_ci_lo_pp": -1.26825,
+ "wcr_ci_hi_pp": 1.53893
+}
+
+=== Robustness / exploratory ===
+主模型（双向聚类）                                     β=  0.12pp [ -1.21,  1.46] p=0.854 n=14834
+推断：仅地图聚类                                      β=  0.12pp [ -1.37,  1.61] p=0.871 n=14834
+RQ1c：S_15                                     β=  0.54pp [ -1.06,  2.14] p=0.500 n=14834
+RQ1c：S_maj                                    β=  1.08pp [ -0.56,  2.73] p=0.194 n=14834
+RQ1d：2024 年                                   β= -0.50pp [ -4.72,  3.72] p=0.812 n=2634
+RQ1d：2025 年                                   β=  1.04pp [ -0.85,  2.93] p=0.276 n=5841
+RQ1d：2026 年                                   β= -0.47pp [ -2.72,  1.77] p=0.674 n=6359
+RQ1b CL: OR=1.014 [0.931,1.104] p=0.753 sign agree=True
+E5：仅 5 人存活（alive_10==5）                       β= -0.10pp [ -1.50,  1.30] p=0.885 n=14031
+E5：仅双方全起（both_full==1）                        β=  1.05pp [ -1.24,  3.33] p=0.363 n=8115
+E5：仅常规时间（ot==0）                               β= -0.15pp [ -1.59,  1.30] p=0.838 n=14184
+E5：剔除 restart 地图                              β=  0.24pp [ -1.12,  1.60] p=0.727 n=14333
+E5：econ3 哑变量替代连续装备                            β=  0.56pp [ -0.86,  1.97] p=0.433 n=14834
+E5：不加对局 FE（展示混杂）                              β=  0.33pp [ -1.17,  1.83] p=0.664 n=14851
+E5：队伍身份 = slug×年份（聚类）                         β=  0.12pp [ -1.28,  1.53] p=0.863 n=14834
+leave-one-team-out ...
+LOO β range: -0.11 – 0.39 pp; max p=0.984
+
+done in 6.3s

@@ -1,0 +1,5 @@
+scenario,reps,perms,reject,ci_lo,ci_hi,test
+econcycle_logOR2.0_stratperm,1000,999,0.052,0.03823862239454204,0.06576137760545796,stratified perm (equal-tail)
+econcycle_logOR2.0_stratperm_absZ,1000,999,0.052,0.03823862239454204,0.06576137760545796,stratified perm (|Z|)
+econcycle_logOR2.0_unstratperm,1000,999,0.323,0.2940164440828942,0.35198355591710584,unstratified perm
+econcycle_logOR2.0_normalapprox_unstratZ,1000,999,0.334,0.3047674689703406,0.3632325310296594,normal approx (unstratified Z)

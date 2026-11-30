@@ -1,0 +1,10 @@
+scenario,reps,perms,reject,ci_lo,ci_hi,test,delta
+markov_delta-0.05,500,999,1.0,1.0,1.0,stratified perm,-0.05
+markov_delta-0.03,500,999,1.0,1.0,1.0,stratified perm,-0.03
+markov_delta-0.02,500,999,0.98,0.9677284589394812,0.9922715410605188,stratified perm,-0.02
+markov_delta-0.01,500,999,0.498,0.4541734182578654,0.5418265817421345,stratified perm,-0.01
+markov_delta+0.00,500,999,0.064,0.0425464592013346,0.0854535407986653,stratified perm,0.0
+markov_delta+0.01,500,999,0.522,0.4782155126648718,0.5657844873351282,stratified perm,0.01
+markov_delta+0.02,500,999,0.97,0.9550473707997555,0.9849526292002444,stratified perm,0.02
+markov_delta+0.03,500,999,1.0,1.0,1.0,stratified perm,0.03
+markov_delta+0.05,500,999,1.0,1.0,1.0,stratified perm,0.05

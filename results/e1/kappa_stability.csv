@@ -1,0 +1,6 @@
+comparison,n,agreement,kappa,pass_kappa_ge_0.6
+S_10 vs S_5,14851,0.5861,0.0,False
+S_10 vs S_15,14851,0.8119,0.6212,True
+S_10 vs S_20,14851,0.7498,0.4947,False
+S_10 vs S_maj,14851,0.849,0.6943,
+"S_10 vs TAGNet pipeline (cited from 01/G6, 582 rounds)",582,0.99,,

@@ -1,0 +1,2 @@
+scenario,reps,perms,mean_delta_raw,mean_delta_centered,reject,ci_lo,ci_hi
+lose_shift_perm_beta0.0_rho0.0,1000,499,0.00937930032810625,-6.258290678936192e-05,0.043,0.030426787140909448,0.055573212859090546
