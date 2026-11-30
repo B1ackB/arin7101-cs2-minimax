@@ -30,7 +30,7 @@
     ],
     "p": 0.8509,
     "p_holm": 0.8509,
-    "tost5_p": 1.0329203932049095e-10,
+    "tost5_p": 1.0329203932049319e-10,
     "tost5_equiv": true,
     "wcb_p": 0.8554,
     "n": 14834,
@@ -38,10 +38,10 @@
   },
   "H2": {
     "Z": -2.0335,
-    "p": 0.0416,
-    "p_eqtail": 0.0536,
-    "p_centered": 0.0471,
-    "p_holm": 0.1248,
+    "p": 0.0388,
+    "p_eqtail": 0.0448,
+    "p_centered": 0.044,
+    "p_holm": 0.1164,
     "switch_obs": 0.4573,
     "switch_null": 0.4644,
     "effect_pp": -0.7164,
@@ -65,7 +65,7 @@
       0.1417,
       0.5451
     ],
-    "lrt_p": 1.2009877741441651e-36
+    "lrt_p": 1.2009877741441645e-36
   },
   "RQ1_robustness": [
     {
@@ -209,7 +209,7 @@
     {
       "label": "primary",
       "Z": -2.0335,
-      "p_perm_strat": 0.0416,
+      "p_perm_strat": 0.0388,
       "effect_pp": -0.7164,
       "effect_pp_lo": -1.4186,
       "effect_pp_hi": -0.0219
@@ -225,7 +225,7 @@
     {
       "label": "S_maj",
       "Z": -0.2691,
-      "p_perm_strat": 0.7888,
+      "p_perm_strat": 0.7924,
       "effect_pp": -0.1013,
       "effect_pp_lo": -0.835,
       "effect_pp_hi": 0.5925
@@ -233,7 +233,7 @@
     {
       "label": "alive_10==5",
       "Z": -2.0434,
-      "p_perm_strat": 0.035,
+      "p_perm_strat": 0.0407,
       "effect_pp": -0.7066,
       "effect_pp_lo": -1.432,
       "effect_pp_hi": 0.0187
@@ -241,7 +241,7 @@
     {
       "label": "ot==0 (regulation)",
       "Z": -2.0192,
-      "p_perm_strat": 0.0432,
+      "p_perm_strat": 0.0415,
       "effect_pp": -0.7303,
       "effect_pp_lo": -1.4599,
       "effect_pp_hi": -0.0247
@@ -249,7 +249,7 @@
     {
       "label": "econ3 strata",
       "Z": -2.0335,
-      "p_perm_strat": 0.0384,
+      "p_perm_strat": 0.039,
       "effect_pp": -0.6918,
       "effect_pp_lo": -1.3903,
       "effect_pp_hi": -0.0093
@@ -257,7 +257,7 @@
     {
       "label": "exclude restart maps",
       "Z": -2.216,
-      "p_perm_strat": 0.0276,
+      "p_perm_strat": 0.025,
       "effect_pp": -0.7821,
       "effect_pp_lo": -1.5002,
       "effect_pp_hi": -0.0776
@@ -265,7 +265,7 @@
     {
       "label": "RQ2c_both_full",
       "Z": -1.653,
-      "p_perm_strat": 0.1022,
+      "p_perm_strat": 0.1046,
       "effect_pp": -0.751,
       "effect_pp_lo": -1.6388,
       "effect_pp_hi": 0.1226
@@ -932,12 +932,12 @@
   "holm_family": {
     "p_raw": [
       0.8509,
-      0.0416,
+      0.0388,
       0.214
     ],
     "p_holm": [
       0.8509,
-      0.1248,
+      0.1164,
       0.428
     ]
   },

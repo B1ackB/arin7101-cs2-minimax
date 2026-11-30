@@ -1,8 +1,8 @@
 {
   "n_perm": 2000,
   "conj_obs_pp": 1.740643070456821,
-  "null_mean_pp": 0.7231098368736132,
-  "null_sd_pp": 0.9231327179429322,
+  "null_mean_pp": 0.7619146585146336,
+  "null_sd_pp": 0.9013623410529501,
   "freq_perm_reference": {
     "test": "RQ2b lose-shift, Δ_MH (strata S_{t-1}×econ2_t), permutation within seq×econ2, Y fixed",
     "B": 10000,

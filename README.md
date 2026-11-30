@@ -10,7 +10,7 @@
 - 控制经济后，站位前后基本独立；
 - 近期历史不提供可被利用的额外预测。
 
-跨地图补充（冻结后、探索性）：Mirage、Inferno 上等收益同样成立；Inferno 的站位可以从历史中额外预测（LLS 0.22%），但“出乎意料”的站位并不带来胜率，见 `results/multimap/notes.md`。
+跨地图补充（冻结后、探索性）：在 5 张主流水平图（Dust2 / Mirage / Inferno / Ancient / Anubis，合计 **71,169** 回合、3,615 张地图）上等收益全部成立；Inferno、Ancient、Anubis 存在轻度序列/历史惯性，但 RQ3b 显示“出乎意料”的站位均不带来胜率（0 胜率可利用性），见 `results/multimap/notes.md`。
 
 ## 核心交付
 
@@ -84,8 +84,8 @@ python3 analysis/run_all.py --check
 
 ```bash
 brew install node                          # 需要 Node.js 18+
-npm install --prefix analysis              # 只需安装一次：按 analysis/package.json 装 docx
-node analysis/build_report.js              # 输出到 项目报告/项目报告.docx
+cd analysis && npm install                 # 只需安装一次：按 analysis/package.json 装 docx
+cd .. && node analysis/build_report.js     # 输出到 项目报告/项目报告.docx
 ```
 
 `run_all.py` 检测到 node 时会自动执行这一步；没装 `docx` 包时会跳过，不影响其他结果。
@@ -109,10 +109,10 @@ node analysis/build_report.js              # 输出到 项目报告/项目报告
 3. **直接打开：**双击 `web/index.html` 也能看。数据都已内嵌，不需要联网。
 
 网页内容：
-- 回合战术板：可以按队伍翻看 836 个真实回合在 10 秒时的 CT 站位。
+- 回合战术板：可以按队伍翻看 809 个真实回合在 10 秒时的 CT 站位（右上角支持一键 `EN / 中文` 切换，默认英文）。
 - “三个答案”结论带。
 - 数据、测量、方法、校准、各研究问题的结果与稳健性检查。
-- 更多发现、局限和偏离记录。
+- 更多发现、5 张主流地图跨拓扑复现、Stat-ML 三角验证（贝叶斯 NUTS/Laplace/ADVI、空间 2D GMM + 4 时点 HMM、全回合 15s T 意向 2×2 博弈 + MR12 Bellman MDP）、局限和偏离记录。
 
 鼠标悬停在图上可以看具体数值；点击队伍风格图中的队伍名，会跳到它的回合。
 
@@ -147,7 +147,7 @@ node analysis/build_report.js              # 输出到 项目报告/项目报告
 ### 待办
 
 1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图，独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后计算人工判断与标签之间的 κ。答案在 `results/e1_answer_key_DO_NOT_OPEN/answer_key.csv`（不入库，评审在自己的克隆里看不到；注意它在 2026-11-30 之前的 git 历史里出现过，评审请不要翻历史）。两人都填完后运行 `python3 analysis/e1_human_kappa.py` 计算 κ（标准 ≥ 0.7）。重跑 `run_all.py` 不会覆盖已填写的评分表。
-2. **幻灯片与视频：**按报告附录 C 制作，共 18 页，约 17–18 分钟，每人讲一段并出镜。
+2. **幻灯片与视频：**按报告附录 C 制作，共 19 页，约 17–18 分钟，每人讲一段并出镜。
 3. **提交前：**逐条核对参考文献的卷期和页码；在 Google Scholar 上再检索一次相关工作，并记录检索日期。
 
 ---

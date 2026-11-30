@@ -223,7 +223,7 @@ c.push(Hd("8  探索性发现", HeadingLevel.HEADING_1));
 c.push(Tbl(["分析", "结果", "解读"], [
   ["输后换站位（RQ2b，置换版）", `扣除零分布后 ${pp(K.RQ2b.delta_minus_perm_mean_pp)}，p = ${f(K.RQ2b.p_two_sided, 2)}`, "没有“输了就换”的证据"],
   ["复核 TAGNet 历史关联（RQ2e）", `不加控制 χ² = ${f(K.RQ2e.chi2, 1)}，V = ${f(K.RQ2e.V, 3)}；输后 B 侧重 ${f(100 * K.RQ2e.P_B_after_loss, 1)}% vs 赢后 ${f(100 * K.RQ2e.P_B_after_win, 1)}%。控制经济后 OR = ${f(K.RQ2e.OR_adj)} [${f(K.RQ2e.OR_ci[0])}, ${f(K.RQ2e.OR_ci[1])}]，p = ${f(K.RQ2e.p_adj)}`, "关联来自经济：输了之后没钱，站位随经济变化"],
-  ["T 方是否利用可预测性（RQ4）", "T 选 A 点与 CT 的预测 B 概率无关（p = 0.40）；与 CT 实际站位相关：B 侧重时 59.4% 下包 A，A 侧重时 54.4%（p < 0.001）", "T 更像开局后临场读站位，而非预判；只观察到下包回合，存在选择偏差"],
+  ["T 方是否利用可预测性（RQ4）", "T 选 A 点与 CT 的预测 B 概率无关（p = 0.41）；与 CT 实际站位相关：B 侧重时 59.4% 下包 A，A 侧重时 54.4%（p < 0.001）", "T 更像开局后临场读站位，而非预判；只观察到下包回合（54.3%），存在选择偏差"],
   ["分年份（RQ1d）", "2024：−0.50pp；2025：+1.04pp；2026：−0.47pp，均不显著", "结论跨游戏版本稳定"]], [2, 3.6, 2.6]));
 c.push(gap());
 c.push(...Img("summary/fig_rq2e_confounding.png", 6.3, "图 9  TAGNet 报告的历史关联：不加控制时显著，控制装备后消失"));
@@ -234,17 +234,18 @@ c.push(P("RQ2e 的意义在于方法：TAGNet 的防守聚类本身包含上一�
 c.push(Hd("8.1  冻结后补充分析（看过主结果之后追加，不改变主结论）", HeadingLevel.HEADING_2));
 c.push(P("以下分析根据组内 review（GitHub issue #1–#4）在冻结后追加，全部记入偏离记录，不进入主假设族。详细数字见 results/supplementary/notes.md 与 results/multimap/notes.md。"));
 const mmRow = n => MM.find(r => r.map === n);
-c.push(Tbl(["地图", "RQ1 胜率差（pp）", "TOST ±5pp", "RQ2 Z（Holm p）", "RQ3 LLS（Holm p）"], ["Dust2", "Mirage", "Inferno"].map(n => { const r = mmRow(n);
+c.push(Tbl(["地图", "RQ1 胜率差（pp）", "TOST ±5pp", "RQ2 Z（中心化 Holm p）", "RQ3 LLS（Holm p）"], ["Dust2", "Mirage", "Inferno", "Ancient", "Anubis"].map(n => { const r = mmRow(n);
   return [`${n}（${Number(r.rounds).toLocaleString()} 回合）`, `${pp(r.H1_beta_pp)} [${f(r.H1_ci_lo)}, ${f(r.H1_ci_hi)}]`, r.H1_tost5_equiv === "True" || r.H1_tost5_equiv === true ? "等价" : "否",
-    `${f(r.H2_Z)}（${f(r.H2_p_holm, 3)}）`, `${f(r.LLS_M3vM2_pct, 3)}%（${f(r.H3_p_holm, 3)}）`]; }), [2, 2.2, 1, 1.6, 1.8]));
+    `${f(r.H2_Z)}（${f(r.H2_holm_centered, 3)}）`, `${f(r.LLS_M3vM2_pct, 2)}%（${f(r.H3_p_holm, 3)}）`]; }), [2, 2.2, 1, 1.8, 1.8]));
 c.push(gap());
-c.push(B(`**跨地图复现：**Mirage、Inferno 各自定义“B 侧重”（只看站位分布与时间稳定性，不看胜负）后单独分析。三张图的等收益都成立；RQ2 在 Holm 后都不显著。Inferno 的 H3 被拒绝：近期历史能额外预测 2B/3B 选择，但按门槛规则做 RQ3b，“出乎意料”的站位并不更容易赢（p = ${f(mmRow("Inferno").RQ3b_p, 2)}）——可预测，但没有被利用。`));
+c.push(B(`**跨地图复现（5 张主流水平图，共 71,169 回合）：**客观地图纳入规则（合法地图 ≥ 400、水平双包点、10s vs 15s κ ≥ 0.60）选出 Dust2、Mirage、Inferno、Ancient、Anubis（排除垂直双层的 Nuke）。5 张图的等收益全部成立（TOST ±5pp 全通过）。Inferno、Ancient、Anubis 的 H3 被拒绝（LLS 0.20–0.28%），Ancient 与 Anubis 的 RQ2 亦显著，但 3 张触发 RQ3b 门槛的地图上“出乎意料”的站位均不带来胜率（p = ${f(mmRow("Inferno").RQ3b_p, 2)} / ${f(mmRow("Ancient").RQ3b_p, 2)} / ${f(mmRow("Anubis").RQ3b_p, 2)}）——有轻微惯性，但零胜率可利用性。`));
 const bw = BAY.find(r => r.prior === "weak" && r.method === "NUTS"), bv = BAY.find(r => String(r.method).startsWith("Mean-field"));
-c.push(B(`**贝叶斯补充：**对局与战队随机截距 + 全 Mundlak 项的层级 logistic，Δ = ${pp(bw.delta_mean_pp)}（95% 可信区间 [${f(bw.cri95_lo_pp)}, ${f(bw.cri95_hi_pp)}]），P(|Δ| < 5pp) > 0.999，P(|Δ| < 2pp) = ${f(bw.P_abs_lt_2pp, 3)}，对先验不敏感。NUTS、Laplace 与平均场 VI 的对比显示 VI 把后验标准差低估约 ${f(100 * (1 - bv.delta_sd_pp / bw.delta_sd_pp), 0)}%。一阶 Markov 模型的状态依赖 β（置换校正后）为 ${f(MK.beta_adj_mean, 3)} [${f(MK.beta_adj_cri95[0], 3)}, ${f(MK.beta_adj_cri95[1], 3)}]，与频率 RQ2 一致。`));
-c.push(B("**无监督站位表征：**在五区域人数上做 k-means 与 GMM/EM（折内拟合）。数据中方差最大的方向是“A 区还是中路”，而不是“B 区放几人”；无论用哪种表征，等收益的 TOST 都成立，RQ2 的信号仍然脆弱。"));
-c.push(B("**CT 站位 × T 下包点：**下包回合中，下 B 时 T 的胜率高约 6pp，站位与下包点的交互不显著；该矩阵以下包为条件，只作描述。"));
-c.push(...Img("multimap/fig_multimap.png", 6.3, "图 11  三张地图分别分析的结果（95% 区间）"));
+c.push(B(`**贝叶斯补充：**对局与战队随机截距 + 全 Mundlak 项的层级 logistic，Δ = ${pp(bw.delta_mean_pp)}（95% 可信区间 [${f(bw.cri95_lo_pp)}, ${f(bw.cri95_hi_pp)}]），P(|Δ| < 5pp) > 0.999，P(|Δ| < 2pp) = ${f(bw.P_abs_lt_2pp, 3)}，对先验不敏感。NUTS、Laplace 与平均场 VI 的对比显示 VI 把后验标准差低估约 ${f(100 * (1 - bv.delta_sd_pp / bw.delta_sd_pp), 0)}%。一阶 Markov 模型的状态依赖 β（置换校正 + SE 传播后）为 ${f(MK.beta_adj_mean, 3)} [${f(MK.beta_adj_cri95[0], 3)}, ${f(MK.beta_adj_cri95[1], 3)}]，与频率 RQ2 一致。`));
+c.push(B("**空间 GMM 与 4 时点 HMM：**在五区域整数计数上 5D GMM 发生单形退化坍缩（κ = −0.02）；改用连续空间 2D B-邻近度 GMM（κ = 0.612）与 4 时点高斯 HMM（5–20s，κ = 0.589）后，在边界回合恢复出平滑后验概率，同时确认等收益 TOST 全部成立，且 RQ2 固守信号在时空表征下消失（p = 0.19 / 0.35）。"));
+c.push(B("**全回合 15s T 意向 2×2 博弈与 MR12 Bellman MDP：**下包条件矩阵（n = 8,069）存在碰撞选择偏倚；全回合 15s T 进攻意向（n = 14,842，对下包点 AUC = 0.728）消除了偏倚，交互不显著（p = 0.66），T 方向不随 CT 站位变化（43.5% vs 43.7%）。9 状态 MR12 有限时域 Bellman 动态收益（γ = 0.8/0.9/1.0）全部通过 TOST ±5pp，净存活保枪装备差 +$4（p = 0.985）。"));
+c.push(...Img("multimap/fig_multimap.png", 6.3, "图 11  五张主流地图分别分析的结果（95% 区间）"));
 c.push(...Img("supplementary/bayes/fig_bayes.png", 6.3, "图 12  贝叶斯补充：Δ 的后验与 ROPE、推断方法对比、Markov 状态依赖、RQ2b 层级收缩"));
+c.push(...Img("summary/fig_triangulation.png", 6.3, "图 13  旗舰综合图：因果 DAG、信息时间线与多方法 / 五图等收益三角验证"));
 
 // 9 讨论
 c.push(Hd("9  讨论", HeadingLevel.HEADING_1));
@@ -257,10 +258,10 @@ c.push(Hd("10  局限", HeadingLevel.HEADING_1));
 [
   "收益只用回合胜负近似；保枪与存活人数对后续经济的影响未计入。",
   "10 秒站位是实际部署，不等于赛前计划；可能包含对 T 方早期动向的反应。",
-  "主分析只用 Dust2、S 级赛事、2024–2026 年；Mirage 与 Inferno 的复现是冻结后补充，其站位定义是事后确定的。",
+  "主分析只用 Dust2、S 级赛事、2024–2026 年；Mirage、Inferno、Ancient 与 Anubis 的复现是冻结后补充，其站位定义是客观规则下确定的。",
   "观察性数据，所有结论都是关联，不能证明意图。",
   "“不可预测”只针对我们构造的信息；对手可能掌握更多（赛前研究、语音信息）。",
-  "T 方进攻点只在下包回合可观测（54.5%），RQ4 存在选择偏差。",
+  "T 方进攻点只在下包回合可观测（54.3%），RQ4 存在选择偏差（补充全回合 15s T 意向已消除该偏倚）。",
   "一处评估决定（站位标签 κ 规则的适用）是在看到结果后做出的，已披露；两种处理下结论相同。人工核验尚待完成。",
 ].forEach(t => c.push(B(t)));
 
@@ -329,7 +330,7 @@ c.push(Tbl(["页", "标题（结论句）", "素材", "讲稿要点", "时长"],
   ["15", "历史几乎不提供额外预测", "图 8、7.5 表", "队伍习惯有用，历史没用；上限 0.1%", "1:10"],
   ["16", "TAGNet 的历史关联来自经济", "图 9、图 10", "χ² 很大但控制经济后消失；T 方临场读站位", "0:50"],
   ["17", "结论：与 minimax 一致", "图 4", "逐一回答三个问题；有风格但不可利用", "1:00"],
-  ["18", "换两张地图、换贝叶斯方法，结论仍然成立", "图 11、图 12", "Mirage/Inferno 等收益成立；Inferno 可预测但不可利用；后验 P(|Δ|<5pp) > 0.999", "0:50"],
+  ["18", "五张主流地图、贝叶斯与 Bellman MDP，结论仍然成立", "图 11、图 12、图 13", "5/5 图等收益成立（71,169 回合）；chokepoint 图可预测但不可利用；后验 P(|Δ|<5pp) > 0.999；Bellman 动态收益等价", "0:50"],
   ["19", "局限与未来工作", "第 10–11 节", "收益近似、观察性、事后定义的跨图标签；完整 2×2 博弈", "0:30"]], [0.4, 2.6, 1.8, 3.4, 0.6]));
 c.push(gap());
 c.push(P("**可能被问到的问题：**为什么 10 秒的站位能代表选择？（跨管线 99%、κ、承认是实际部署）· 样本这么大，显著就有意义吗？（等价带与效应量）· 为什么不用回合级置换？（破坏比赛与时间结构，校准显示会误报）· 为什么 M2 是正确基线？（均衡中知道混合比例无法获利）· 和 TAGNet 有什么不同？（假设检验 vs 模式发现；独立结果变量；经济控制）"));

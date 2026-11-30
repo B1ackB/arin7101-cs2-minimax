@@ -62,7 +62,7 @@ def run(cmd):
 
 
 # 只有置换 / bootstrap 得到的 p 值允许蒙特卡洛误差（±0.01）
-MC_P_KEYS = {"p", "p_eqtail", "p_holm", "wcb_p"}
+MC_P_KEYS = {"p", "p_eqtail", "p_centered", "p_holm", "wcb_p"}
 
 
 def _close(v, c, mc):
@@ -105,8 +105,8 @@ def main():
         run(c)
     import shutil
     if shutil.which("node"):
-        r = subprocess.run(["node", str(HERE / "build_report.js")])
-        print("    报告", "完成" if r.returncode == 0 else "跳过（缺少 npm 包 docx：npm i docx）")
+        r = subprocess.run(["node", str(HERE / "build_report.js")], cwd=str(ROOT))
+        print("    报告", "完成" if r.returncode == 0 else "跳过（缺少 npm 包 docx：cd analysis && npm install）")
     if a.check and not check():
         sys.exit(1)
 

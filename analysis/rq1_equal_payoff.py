@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from data import load_main, SEED  # noqa: E402
 
-from plotstyle import plt, C, W169, save  # noqa: E402  （统一英文 16:9 样式）
+from plotstyle import plt, C, W169, save, pretty_team  # noqa: E402  （统一英文 16:9 样式）
 
 OUT = HERE.parent / "results" / "rq1"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -35,7 +35,7 @@ EN = {"主模型（双向聚类）": "Primary: half FE, 2-way cluster", "推断�
       "E5：仅 5 人存活（alive_10==5）": "All 5 CTs alive", "E5：仅双方全起（both_full==1）": "Both teams full buy",
       "E5：仅常规时间（ot==0）": "Regulation only", "E5：剔除 restart 地图": "Drop maps with restarts",
       "E5：econ3 哑变量替代连续装备": "Economy as 3 bins", "E5：不加对局 FE（展示混杂）": "No half FE (confounded)",
-      "E5：队伍身份 = slug×年份（聚类）": "Team = name × year", "E5：留一队伍（β 范围）": "Leave-one-team-out (range)"}
+      "E5：队伍身份 = slug×年份（聚类）": "Team = name × year", "E5：留一队伍（β 范围）": "Leave-one-team-out (min–max range)"}
 
 
 COVS = ["ct_eq_z", "t_eq_z", "score_diff", "ot"]
@@ -168,28 +168,44 @@ def wild_bootstrap(r, cluster_col="ct_slug", B=N_BOOT, seed=SEED, ci=True):
     c = G / (G - 1) * (n - 1) / (n - k)
     rng = np.random.default_rng(seed)
     W = WEBB[rng.integers(0, 6, size=(B, G))]          # B × G
-    # 每个聚类的 X_g'X_g
     XgXg = np.zeros((G, k, k))
     np.add.at(XgXg, codes, X[:, :, None] * X[:, None, :])
     others = [i for i in range(k) if i != j]
     Xr = X[:, others]
+    x0 = X[:, j]
+    h = XtX_inv[j]
+    H = XgXg @ h                                                          # G × k
+
+    # Factor yr(b0) = y - b0 * x0 outside brentq: ur(b0) = u0 - b0 * x0_perp
+    if ci:
+        G_ols = np.linalg.lstsq(Xr, np.column_stack([y, x0]), rcond=None)[0]
+        u0 = y - Xr @ G_ols[:, 0]
+        x0_perp = x0 - Xr @ G_ols[:, 1]
+    else:
+        g0 = np.linalg.lstsq(Xr, y, rcond=None)[0]
+        u0 = y - Xr @ g0
+
+    S0 = np.zeros((G, k))
+    np.add.at(S0, codes, X * u0[:, None])
+    D0 = W @ (S0 @ XtX_inv)                                               # B × k
+    P0 = W * (S0 @ h)[None, :] - D0 @ H.T                                 # B × G
+    d0 = D0[:, j]
+    q0 = c * np.sum(P0 * P0, axis=1)
+
+    if ci:
+        S1 = np.zeros((G, k))
+        np.add.at(S1, codes, X * x0_perp[:, None])
+        D1 = W @ (S1 @ XtX_inv)                                           # B × k
+        P1 = W * (S1 @ h)[None, :] - D1 @ H.T                             # B × G
+        d1 = D1[:, j]
+        q1 = c * np.sum(P0 * P1, axis=1)
+        q2 = c * np.sum(P1 * P1, axis=1)
 
     def t_stats(b0):
-        # 受限模型：y − b0·x_j 对其余变量回归
-        yr = y - b0 * X[:, j]
-        gr = np.linalg.lstsq(Xr, yr, rcond=None)[0]
-        ur = yr - Xr @ gr
-        s_r = np.zeros((G, k)); np.add.at(s_r, codes, X * ur[:, None])   # X_g'ũ_g
-        A = XtX_inv @ s_r.T                                               # k × G
-        D = W @ A.T                                                       # B × k : β* − β_r
-        # 聚类得分 s*_g = w_g X_g'ũ_g − X_g'X_g (β* − β_r)
-        S = W[:, :, None] * s_r[None] - np.einsum("gkl,bl->bgk", XgXg, D)  # B × G × k
-        h = XtX_inv[j]                                                     # 行 j
-        # Var(β*_j) = c · Σ_g (h' s_g)^2
-        hs = S @ h                                                         # B × G
-        var = c * (hs ** 2).sum(1)
-        tb = (D[:, j]) / np.sqrt(var)      # β*_j − b0 ，D 已是相对 β_r（其 j 分量为 b0）
-        return tb
+        if b0 == 0.0:
+            return d0 / np.sqrt(q0)
+        var = np.maximum(q0 - (2.0 * b0) * q1 + (b0 * b0) * q2, 0.0)
+        return (d0 - b0 * d1) / np.sqrt(var)
 
     b_hat = r["b"][j]
     V1, _ = cluster_vcov(X, r["u"], d[cluster_col].values, XtX_inv, n, k)
@@ -280,12 +296,13 @@ def run_rq0(df):
         a.axvline(df.S_10.mean(), color=C["ink"], ls="--", lw=1.2)
         a.errorbar(part.share_B, yy, xerr=[part.share_B - part.wilson_lo, part.wilson_hi - part.share_B],
                    fmt="o", color=C["B"], ecolor="#9DB7D5", capsize=2, ms=5)
-        a.set_yticks(yy, [f"{s}  ({n})" for s, n in zip(part.ct_slug, part.n_ct_rounds)], fontsize=11)
-        a.set_ylim(-0.7, half_n - 0.3)
+        a.set_yticks(yy, [f"{pretty_team(s)}  ({n})" for s, n in zip(part.ct_slug, part.n_ct_rounds)], fontsize=11)
+        a.set_ylim(-0.8, half_n + 0.55)
         a.set_xlim(0, 0.85)
         a.set_xlabel("Share of B-heavy rounds (Wilson 95% CI)")
-    axs[0].text(df.S_10.mean() + 0.01, half_n - 0.6, f"all teams {df.S_10.mean():.0%}", fontsize=11, color=C["ink"])
-    fig.suptitle(f"RQ0  Team styles differ: B-heavy share by CT team ({len(t50d)} teams with ≥ 50 CT rounds)",
+    axs[0].text(df.S_10.mean() + 0.015, half_n - 0.1, f"all teams {df.S_10.mean():.0%}",
+                fontsize=11, color=C["ink"], va="center")
+    fig.suptitle(f"RQ0: Team styles differ — B-heavy share by CT team ({len(t50d)} teams with ≥ 50 CT rounds)",
                  fontsize=17, fontweight="bold", x=0.01, ha="left")
     fig.tight_layout()
     save(fig, OUT / "fig_rq0_forest.png")
@@ -475,13 +492,54 @@ def main():
     # 队伍身份 slug×年份：half 已嵌套在 slug×年份内，FE 不变，仅聚类定义变
     dsy = df.copy(); dsy["ct_slug"] = dsy.ct_slug + "_" + dsy.year.astype(int).astype(str)
     add("E5：队伍身份 = slug×年份（聚类）", fit_lpm(dsy), "robustness")
-    # LOO
+    # LOO (half_id is nested in ct_slug, so within-half demeaning is invariant when dropping one team)
     log("leave-one-team-out ...")
+    assert (df.groupby("half_id").ct_slug.nunique() == 1).all(), "half_id must be nested inside ct_slug"
+    sz_all = df.groupby("half_id")["S_10"].transform("size")
+    d_full = df[sz_all > 1]
+    xcols_full = ["S_10"] + COVS
+    X_full = demean(d_full, xcols_full, "half_id")
+    y_full = demean(d_full, ["Y"], "half_id")[:, 0]
+    g_map, u_map = pd.factorize(d_full.map_uid.values, sort=False)
+    g_team, u_team = pd.factorize(d_full.ct_slug.values, sort=False)
+    g12_raw = np.char.add(np.char.add(d_full.map_uid.values.astype(str), "##"), d_full.ct_slug.values.astype(str))
+    g_12, u_12 = pd.factorize(g12_raw, sort=False)
+    G1_all, G2_all, G12_all = len(u_map), len(u_team), len(u_12)
+    team_to_id = {s: i for i, s in enumerate(u_team)}
+
+    def _fast_vcov(Xm, u, g_sub, G_tot, XtX_inv, n, k):
+        s_mat = np.zeros((G_tot, k))
+        np.add.at(s_mat, g_sub, Xm * u[:, None])
+        G = int(np.count_nonzero(np.bincount(g_sub, minlength=G_tot)))
+        c = G / (G - 1) * (n - 1) / (n - k)
+        return c * XtX_inv @ (s_mat.T @ s_mat) @ XtX_inv, G
+
     loo = []
     for s in sorted(df.ct_slug.unique()):
-        rr = fit_lpm(df[df.ct_slug != s])
-        loo.append(dict(dropped=s, beta_pp=100 * rr["beta"], se_pp=100 * rr["se"],
-                        p=2 * stats.t.sf(abs(rr["beta"] / rr["se"]), rr["df_t"]), n=rr["n"]))
+        if s in team_to_id:
+            mask = g_team != team_to_id[s]
+            Xm, ym = X_full[mask], y_full[mask]
+            keep = np.where(np.abs(Xm).sum(0) > 1e-10)[0]
+            Xm = Xm[:, keep]
+            n, k = Xm.shape
+            XtX_inv = np.linalg.inv(Xm.T @ Xm)
+            b = XtX_inv @ (Xm.T @ ym)
+            u = ym - Xm @ b
+            V1, G1 = _fast_vcov(Xm, u, g_map[mask], G1_all, XtX_inv, n, k)
+            V2, G2 = _fast_vcov(Xm, u, g_team[mask], G2_all, XtX_inv, n, k)
+            V12, _ = _fast_vcov(Xm, u, g_12[mask], G12_all, XtX_inv, n, k)
+            V = V1 + V2 - V12
+            w, Q = np.linalg.eigh((V + V.T) / 2)
+            if (w < 0).any():
+                V = Q @ np.diag(np.clip(w, 0, None)) @ Q.T
+            beta = b[0]
+            se = np.sqrt(np.diag(V))[0]
+            dft = min(G1, G2) - 1
+            p_loo = 2 * stats.t.sf(abs(beta / se), dft)
+        else:
+            rr = fit_lpm(df[df.ct_slug != s])
+            beta, se, p_loo, n = rr["beta"], rr["se"], 2 * stats.t.sf(abs(rr["beta"] / rr["se"]), rr["df_t"]), rr["n"]
+        loo.append(dict(dropped=s, beta_pp=100 * beta, se_pp=100 * se, p=p_loo, n=n))
     loo = pd.DataFrame(loo)
     loo.to_csv(OUT / "rq1_loo_team.csv", index=False)
     imin, imax = loo.beta_pp.idxmin(), loo.beta_pp.idxmax()
@@ -503,26 +561,41 @@ def main():
     rob.to_csv(OUT / "rq1_robustness.csv", index=False)
 
     # ---------------- 图 ----------------
+    def _fmt_p(p):
+        if p < 1e-10:
+            return r"$p < 10^{-10}$"
+        if p < 1e-3:
+            exp = int(np.floor(np.log10(p)))
+            mant = p / (10 ** exp)
+            return rf"$p = {mant:.1f} \times 10^{{{exp}}}$"
+        return f"p = {p:.2f}"
+
     # 图 1：β1 + 90/95% CI + 等价带
-    fig, ax = plt.subplots(figsize=(13.33, 4.2))
+    fig, ax = plt.subplots(figsize=(13.33, 4.4))
     ax.axvspan(-10, 10, color="#F6ECD2", label="±10 pp")
     ax.axvspan(-5, 5, color=C["band"], label="equivalence band ±5 pp (SESOI)")
     ax.axvline(0, color=C["ink"], lw=0.8, ls=":")
-    yb = 0
+    yb = 0.05
     ax.plot([prim["ci95_lo"], prim["ci95_hi"]], [yb, yb], color=C["B"], lw=2.5, label="95% CI (2-way cluster)")
     ax.plot([prim["ci90_lo"], prim["ci90_hi"]], [yb, yb], color=C["A"], lw=8, alpha=0.85,
             solid_capstyle="butt", label="90% CI (used by TOST)")
     ax.plot(prim["beta_pp"], yb, "o", color="white", mec=C["ink"], ms=11, zorder=5)
-    ax.plot([wb["ci_lo"] * 100, wb["ci_hi"] * 100], [yb - 0.4] * 2, color=C["mute"], lw=2.5, ls=":",
+    ax.text(prim["beta_pp"], yb + 0.23,
+            f"gap = {prim['beta_pp']:+.2f} pp  (95% CI: [{prim['ci95_lo']:+.2f}, {prim['ci95_hi']:+.2f}])",
+            ha="center", va="bottom", fontsize=12, fontweight="bold", color=C["ink"])
+    ax.plot([wb["ci_lo"] * 100, wb["ci_hi"] * 100], [yb - 0.45] * 2, color=C["mute"], lw=2.5, ls=":",
             label="95% CI (wild bootstrap by team)")
-    ax.set_ylim(-1, 1); ax.set_yticks([])
+    ax.text(prim["beta_pp"], yb - 0.56,
+            f"wild bootstrap 95% CI: [{wb['ci_lo']*100:+.2f}, {wb['ci_hi']*100:+.2f}]",
+            ha="center", va="top", fontsize=10.5, color=C["mute"])
+    ax.set_ylim(-1.0, 1.0); ax.set_yticks([])
     ax.set_xlim(-11, 11)
     ax.set_xlabel("Win-rate gap, B-heavy − A-heavy (percentage points)")
-    ax.set_title(f"RQ1  Equal payoffs: gap = {prim['beta_pp']:+.2f} pp (p = {prim['p']:.2f}); "
-                 f"equivalent within ±5 pp (TOST p = {prim['tost5_p']:.0e})", fontsize=16)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.3), ncol=3, frameon=False, fontsize=12)
+    ax.set_title(f"RQ1: Equal payoffs — gap = {prim['beta_pp']:+.2f} pp (p = {prim['p']:.2f}); "
+                 f"equivalent within ±5 pp (TOST {_fmt_p(prim['tost5_p'])})", fontsize=16, pad=12)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28), ncol=3, frameon=False, fontsize=12)
     fig.tight_layout()
-    save(fig, OUT / "fig_rq1_primary.png")
+    save(fig, OUT / "fig_rq1_primary.png", pad_inches=0.14)
 
     # 图 2：稳健性系数图
     pr = rob[rob.beta_pp.notna()].copy().iloc[::-1].reset_index(drop=True)
@@ -539,13 +612,14 @@ def main():
             ax.plot([rw.ci95_lo, rw.ci95_hi], [i, i], "|", color=c, ms=10)
         ax.plot(rw.beta_pp, i, mk, color=c, ms=6)
     ax.set_yticks(range(len(pr)), [f"{EN.get(s, s)}  (n={int(n):,})" for s, n in zip(pr.spec, pr.n)], fontsize=12)
-    ax.set_xlabel("Win-rate gap (pp), 95% CI;  green = ±5 pp equivalence band")
-    ax.set_title("RQ1  Every specification stays inside the equivalence band", fontsize=17)
+    ax.set_xlabel("Win-rate gap (pp), 95% CI (square = leave-one-team-out min–max range)\ngreen = ±5 pp equivalence band")
+    ax.set_title("RQ1: Every specification stays inside the ±5 pp equivalence band", fontsize=17, pad=28)
     from matplotlib.lines import Line2D
-    ax.legend(handles=[Line2D([], [], color=v, marker="o", lw=2, label=k) for k, v in colors.items()],
-              loc="lower right", fontsize=11, frameon=False)
+    handles = [Line2D([], [], color=v, marker="o", lw=2, label=f"{k} (95% CI)") for k, v in colors.items()]
+    handles.append(Line2D([], [], color=C["B"], marker="s", lw=2, label="LOO (min–max range)"))
+    ax.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 1.005), ncol=5, fontsize=10.5, frameon=False)
     fig.tight_layout()
-    save(fig, OUT / "fig_rq1_robustness.png")
+    save(fig, OUT / "fig_rq1_robustness.png", pad_inches=0.14)
 
     log(f"\ndone in {time.time() - t0:.1f}s")
     (OUT / "run_log.txt").write_text("\n".join(LOG), encoding="utf-8")

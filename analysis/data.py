@@ -56,9 +56,98 @@ MAP_CONFIGS = {
                       threshold=2,
                       note="B 半场（B 包点、Truck、公寓、商店 + 短道/梯子/下水道）存活 CT ≥ 2。"
                            "上游 Mirage 在 t=10 的 place 词表较粗（没有 Truck/Apartments），只用 B 包点时 κ 不达标"),
+    "de_ancient": dict(b_places={"BombsiteB", "Alley", "Ruins", "SideEntrance", "Ramp"},
+                       threshold=3,
+                       note="B 区（B 包点、Alley、废墟、SideEntrance/Cave、Ramp，X > +425）存活 CT ≥ 3：2B 与 3B 之争"),
+    "de_anubis": dict(b_places={"BombsiteB", "BackofB", "Connector", "Bricks", "Alley", "Ruins", "OutsideLong"},
+                      threshold=3,
+                      note="B 区（B 包点、BackofB、Connector/E-box、Bricks、Alley、废墟、OutsideLong，X ≤ -685）存活 CT ≥ 3"),
+}
+
+# 按 (map_uid, team1/team2) 核对选手花名册后的精确修正（先于 slug_aliases 应用）
+MAP_TEAM_OVERRIDES = {
+    # Match 2391759: Liquid (NAF, EliGE, malbsMd, siuhy, ultimate) vs NIP (Snappi, sjuush, r1nkle, xKacpersky, cairne); Mirage 上 team1/team2 对调
+    "2391759_de_ancient": {1: "liquid", 2: "ninjas-in-pyjamas"},
+    "2391759_de_mirage": {1: "ninjas-in-pyjamas", 2: "liquid"},
+    "2391759_de_nuke": {1: "liquid", 2: "ninjas-in-pyjamas"},
+    # Match 2396582: team1/team2 原始值为 None；roster1=BetBoom (zorte, Boombl4, S1ren, Magnojez, d1Ledez), roster2=NIP (Snappi, stavn, sjuush, n0te, xKacpersky)
+    "2396582_de_anubis": {1: "betboom", 2: "ninjas-in-pyjamas"},
+    "2396582_de_nuke": {1: "betboom", 2: "ninjas-in-pyjamas"},
+}
+
+# 显式战队别名（非标点差异导致的拼写错误或战队更名，同队伍同一花名册）
+EXPLICIT_SLUG_ALIASES = {
+    "themonglz": "the-mongolz",
+    "imperial-valkyries": "imperial-fe",
+}
+
+TEAM_DISPLAY = {
+    "virtus-pro": "Virtus.pro",
+    "natus-vincere": "NAVI",
+    "ninjas-in-pyjamas": "NIP",
+    "the-mongolz": "The MongolZ",
+    "bc-game": "BC.Game",
+    "g2": "G2",
+    "3dmax": "3DMAX",
+    "m80": "M80",
+    "b8": "B8",
+    "9z": "9z",
+    "og": "OG",
+    "saw": "SAW",
+    "big": "BIG",
+    "fnatic": "Fnatic",
+    "vitality": "Vitality",
+    "spirit": "Spirit",
+    "faze": "FaZe",
+    "mouz": "MOUZ",
+    "furia": "FURIA",
+    "falcons": "Falcons",
+    "liquid": "Liquid",
+    "astralis": "Astralis",
+    "heroic": "Heroic",
+    "eternal-fire": "Eternal Fire",
+    "imperial-fe": "Imperial fe",
+    "mibr": "MIBR",
+    "nrg": "NRG",
+    "ence": "ENCE",
+    "fut": "FUT",
+    "pain": "paiN",
+    "tyloo": "TYLOO",
+    "gamerlegion": "GamerLegion",
+    "parivision": "PARIVISION",
+    "betboom": "BetBoom",
+    "flyquest": "FlyQuest",
+    "passion-ua": "Passion UA",
+    "lynn-vision": "Lynn Vision",
+    "cloud9": "Cloud9",
+    "complexity": "Complexity",
+    "ecstatic": "ECSTATIC",
+    "hotu": "HOTU",
+    "1win": "1WIN",
+    "9ine": "9INE",
+    "k27": "K27",
+    "atox": "ATOX",
+    "forze": "FORZE",
+    "koi": "KOI",
+    "boss": "BOSS",
+    "oddik": "ODDIK",
+    "amkal": "AMKAL",
+    "apogee": "Apogee",
+    "jijiehao": "JiJieHao",
+    "semperfi": "SemperFi",
+    "5star": "5STAR",
+    "alternate-attax": "ALTERNATE aTTaX",
 }
 
 _cache = {}
+
+
+def pretty_team(slug):
+    """将规范化的战队 slug 转为图表展示名，不改变底层 ct_slug ID。"""
+    s = str(slug)
+    if s in TEAM_DISPLAY:
+        return TEAM_DISPLAY[s]
+    return " ".join(w.capitalize() for w in s.split("-"))
 
 
 def _norm_key(slug):
@@ -66,15 +155,17 @@ def _norm_key(slug):
 
 
 def slug_aliases(clean=CLEAN):
-    """{原始 slug: 规范 slug}。去掉非字母数字后相同的 slug 合并为全库出现最多的写法。"""
+    """{原始 slug: 规范 slug}。合并标点差异及显式战队别名（如拼写错误与更名）。"""
     if "aliases" in _cache:
         return _cache["aliases"]
     m = pd.read_parquet(clean / "maps.parquet", columns=["team1_slug", "team2_slug"])
-    cnt = pd.concat([m.team1_slug, m.team2_slug]).value_counts()
+    cnt = pd.concat([m.team1_slug, m.team2_slug]).dropna().value_counts()
     canon = {}
     for slug in cnt.index:                      # 按出现次数从多到少
         canon.setdefault(_norm_key(slug), slug)
     al = {slug: canon[_norm_key(slug)] for slug in cnt.index}
+    for src, dst in EXPLICIT_SLUG_ALIASES.items():
+        al[src] = al.get(dst, dst)
     _cache["aliases"] = al
     return al
 
@@ -88,6 +179,13 @@ def _load_all(clean=CLEAN, map_name=MAP):
     m = pd.read_parquet(clean / "maps.parquet")
     m = m[m.map_name == map_name].copy()
     m["team1_slug_raw"], m["team2_slug_raw"] = m.team1_slug, m.team2_slug
+    for uid, ov in MAP_TEAM_OVERRIDES.items():
+        mask = m.map_uid == uid
+        if mask.any():
+            if 1 in ov:
+                m.loc[mask, "team1_slug"] = ov[1]
+            if 2 in ov:
+                m.loc[mask, "team2_slug"] = ov[2]
     m["team1_slug"] = m.team1_slug.map(al).fillna(m.team1_slug)
     m["team2_slug"] = m.team2_slug.map(al).fillna(m.team2_slug)
     r = pd.read_parquet(clean / "rounds.parquet")
