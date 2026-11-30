@@ -1,0 +1,31 @@
+{
+  "n_transitions": 13191,
+  "n_seq": 1617,
+  "secs": 75.6,
+  "beta_mean": 0.07228739559650421,
+  "beta_cri95": [
+    -0.0085,
+    0.1511
+  ],
+  "beta_vi_observed": 0.07885904610157013,
+  "null_beta_vi_mean": 0.00609486365574412,
+  "null_beta_vi_sd": 0.04346399779441526,
+  "n_null": 40,
+  "beta_adj_mean": 0.06619253951380372,
+  "beta_adj_cri95": [
+    -0.0145,
+    0.1451
+  ],
+  "P_beta_adj_gt_0": 0.9485,
+  "keep_prob_pp_mean": 1.6820590496063232,
+  "keep_prob_pp_cri95": [
+    -0.195,
+    3.529
+  ],
+  "max_rhat": 1.0002434253692627,
+  "min_ess": 1474.3558077202567,
+  "divergences": 0,
+  "gamma_econ2_mean": 0.2545773386955261,
+  "lambda_first_mean": 0.14064840972423553,
+  "tau_seq_mean": 0.4188956916332245
+}

@@ -1,0 +1,36 @@
+{
+  "de_dust2": {
+    "b_places": [
+      "BDoors",
+      "BombsiteB",
+      "LowerTunnel",
+      "OutsideTunnel",
+      "TunnelStairs",
+      "UpperTunnel"
+    ],
+    "threshold": 2,
+    "note": "冻结计划 01 §3.1：B 区（含 B 门与隧道）存活 CT ≥ 2"
+  },
+  "de_mirage": {
+    "b_places": [
+      "Apartments",
+      "BombsiteB",
+      "Catwalk",
+      "Ladder",
+      "Shop",
+      "Truck",
+      "Underpass"
+    ],
+    "threshold": 2,
+    "note": "B 半场（B 包点、Truck、公寓、商店 + 短道/梯子/下水道）存活 CT ≥ 2。上游 Mirage 在 t=10 的 place 词表较粗（没有 Truck/Apartments），只用 B 包点时 κ 不达标"
+  },
+  "de_inferno": {
+    "b_places": [
+      "Banana",
+      "BombsiteB",
+      "Ruins"
+    ],
+    "threshold": 3,
+    "note": "B 包点 + 香蕉道 + 废墟（不含 CT 出生点）存活 CT ≥ 3：2B 与 3B（堆 B）之争"
+  }
+}
