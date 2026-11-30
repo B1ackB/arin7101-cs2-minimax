@@ -3,27 +3,30 @@
 **Do Professional CS2 Defenders Play Minimax? Testing Equal Payoffs, Serial Independence and Exploitability of CT Setups**
 
 更新日期：2026-11-30。
-状态：分析计划已于 2026-11-29 冻结；全部实验、报告和网页已完成。待办：组员完成站位标签的人工核验，并制作幻灯片和视频。
+状态：分析计划已于 2026-11-29 冻结；全部实验、报告和网页已完成。2026-11-30 按 GitHub issue #1–#4 完成：战队实体归一化（72 → 69 队）、跨地图复现、贝叶斯与无监督补充分析、校准与管线对齐、跨平台修复，图表统一为英文 16:9。待办：组员完成站位标签的人工核验，并制作英文幻灯片和视频。
 
 **一句话结论：**在 763 张 S 级 Dust2 地图（14,851 个回合）上，职业 CT 的站位选择与 minimax 预测一致：
 - 两种站位的胜率差为 +0.12 个百分点，在 ±5pp 内可以判定为等价；
 - 控制经济后，站位前后基本独立；
 - 近期历史不提供可被利用的额外预测。
 
+跨地图补充（冻结后、探索性）：Mirage、Inferno 上等收益同样成立；Inferno 的站位可以从历史中额外预测（LLS 0.22%），但“出乎意料”的站位并不带来胜率，见 `results/multimap/notes.md`。
+
 ## 核心交付
 
 | 交付物 | 位置 | 用途 |
 |---|---|---|
-| 项目报告 | [项目报告/项目报告.docx](项目报告/项目报告.docx)、[项目报告.pdf](项目报告/项目报告.pdf) | 20 页完整报告；附录 C 是幻灯片与视频的逐页素材对照 |
+| 项目报告 | [项目报告/项目报告.docx](项目报告/项目报告.docx)、[项目报告.pdf](项目报告/项目报告.pdf) | 23 页完整报告（含冻结后补充分析 8.1 节）；附录 C 是幻灯片与视频的逐页素材对照 |
 | 交互网页 | `web/index.html` | 回合战术板、结论、数据、方法、校准、各研究问题结果；可用于录屏 |
 | 实验过程与结果 | [项目文档/07_实验过程与结果.md](项目文档/07_实验过程与结果.md) | 实验流程和结果的文字总入口 |
-| 结果文件 | `results/` | 所有结果表、原始图、各部分 notes.md、偏离记录 |
+| 结果文件 | `results/` | 所有结果表、原始图（英文 16:9）、各部分 notes.md、偏离记录 |
+| 冻结后补充分析 | [results/supplementary/notes.md](results/supplementary/notes.md)、[results/multimap/notes.md](results/multimap/notes.md) | issue #1–#4：无监督站位、贝叶斯、2×2 收益矩阵、跨地图复现 |
 
 ---
 
 ## 一、本地环境搭建
 
-以下步骤在 macOS 上验证过；Windows、Linux 只需把 `python3` 换成对应命令。
+以下步骤在 macOS 和 Linux 上验证过；Windows 见下方说明。
 
 ### 1. 准备 Python（≥ 3.10）
 
@@ -32,6 +35,8 @@ python3 --version          # 应显示 3.10 或更高
 ```
 
 没有的话，到 python.org 下载安装，或者用 Homebrew：`brew install python`。
+
+**Windows：**下文的 `python3` 一律换成 `python`（或 `py -3`）；`source .venv/bin/activate` 换成 `.venv\Scripts\activate`。所有脚本都按 UTF-8 读写文件，`run_all.py` 会给子进程设置 `PYTHONUTF8=1`，中文 Windows（GBK）下也能运行；单独运行某个脚本出现编码错误时，先执行 `set PYTHONUTF8=1`。
 
 ### 2. 创建虚拟环境并安装依赖
 
@@ -59,7 +64,7 @@ python3 analysis/download_data.py --all    # 另外下载 1.4 GB 的球员轨迹
 
 - 脚本只用 Python 标准库，会逐个文件校验 SHA-256。
 - 已下载且校验通过的文件会自动跳过，中断后可以直接重跑。
-- 对照数据（TAGNet 的 697 回合）已经在 `tmp/source-audit-20261129/` 中，不需要另外下载。
+- 对照数据（TAGNet 的 697 回合）放在 `tmp/source-audit-20261129/`，**不入库**（`tmp/` 已加入 .gitignore）。只有冻结前的核验脚本 `00_feasibility_check.py`、`01_new_data_verification.py` 需要它；需要时从 TAGNet 论文仓库检出 commit `e3a651324a4015183a302706d1288341cb25aa27` 放到该目录。主分析和 `run_all.py` 不依赖它。
 
 ### 4. 复现全部结果
 
@@ -71,6 +76,7 @@ python3 analysis/run_all.py --check
 - 会依次运行：数据模块、标签有效性、RQ1、RQ2、RQ2b、RQ3、汇总图，最后生成网页。
 - 加 `--check` 时，跑完会和 `results/summary/key_numbers_reference.json` 比对，正常输出“复现检查：全部一致”。
 - 加 `--full` 时，还会重跑检验校准的模拟，约 1 小时，一般不需要。
+- 加 `--supp` 时，还会运行冻结后补充分析（无监督站位、2×2 收益矩阵、跨地图、贝叶斯），约 5 分钟。贝叶斯部分需要先 `pip install jax==0.6.2 numpyro==0.19.0`。
 
 ### 5.（可选）重新生成 Word 报告
 
@@ -78,7 +84,7 @@ python3 analysis/run_all.py --check
 
 ```bash
 brew install node                          # 需要 Node.js 18+
-npm install --prefix analysis docx         # 只需安装一次，装在 analysis/node_modules
+npm install --prefix analysis              # 只需安装一次：按 analysis/package.json 装 docx
 node analysis/build_report.js              # 输出到 项目报告/项目报告.docx
 ```
 
@@ -90,7 +96,8 @@ node analysis/build_report.js              # 输出到 项目报告/项目报告
 
 任选一种方式：
 
-1. **双击启动（macOS）：**在 Finder 里双击 `web/启动网页.command`，浏览器会自动打开 http://localhost:8765 。
+1. **双击启动：**macOS 双击 `web/启动网页.command`；Windows 双击 `web/启动网页.bat`。
+   macOS：在 Finder 里双击 `web/启动网页.command`，浏览器会自动打开 http://localhost:8765 。
    - 第一次运行如果提示“无法验证开发者”，右键点击该文件，选“打开”。
    - 端口被占用时，脚本会自动换成 8766、8767……
 2. **终端启动：**
@@ -139,7 +146,7 @@ node analysis/build_report.js              # 输出到 项目报告/项目报告
 
 ### 待办
 
-1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图，独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后计算人工判断与标签之间的 κ。答案在 `answer_key.csv`，**评分完成前不要打开**。
+1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图，独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后计算人工判断与标签之间的 κ。答案在 `results/e1_answer_key_DO_NOT_OPEN/answer_key.csv`（不入库，评审在自己的克隆里看不到；注意它在 2026-11-30 之前的 git 历史里出现过，评审请不要翻历史）。两人都填完后运行 `python3 analysis/e1_human_kappa.py` 计算 κ（标准 ≥ 0.7）。重跑 `run_all.py` 不会覆盖已填写的评分表。
 2. **幻灯片与视频：**按报告附录 C 制作，共 18 页，约 17–18 分钟，每人讲一段并出镜。
 3. **提交前：**逐条核对参考文献的卷期和页码；在 Google Scholar 上再检索一次相关工作，并记录检索日期。
 
@@ -158,6 +165,7 @@ node analysis/build_report.js              # 输出到 项目报告/项目报告
 | [05 汇报结构与评分对照](项目文档/05_汇报结构与评分对照.md) | 幻灯片大纲、评分自查 |
 | [06 相关工作与原创性边界](项目文档/06_相关工作与原创性边界.md) | 文献、与 TAGNet 的区别、可以声称的内容 |
 | [07 实验过程与结果](项目文档/07_实验过程与结果.md) | 实验流程、校准、主结果、稳健性 |
+| [补充分析说明](results/supplementary/notes.md) | 冻结后追加的 S_km、贝叶斯、2×2 收益矩阵（GitHub issue #1–#3） |
 
 ## 五、代码说明
 
@@ -171,6 +179,12 @@ node analysis/build_report.js              # 输出到 项目报告/项目报告
 | `analysis/e1_label_validity.py` | 标签有效性、人工核验材料 |
 | `analysis/make_summary.py` | 汇总关键数字（含 Holm 校正）、补充图、网页数据 |
 | `analysis/build_web.py` | 生成 `web/index.html` |
+| `analysis/sup_skm.py` | 冻结后补充：k-means / GMM 无监督站位表征（issue #3） |
+| `analysis/sup_bayes.py` | 冻结后补充：贝叶斯 RQ1 / RQ2 Markov / RQ2b，NUTS–Laplace–VI 对比与 ROPE 仿真（issue #2，需要 jax + numpyro） |
+| `analysis/sup_payoff2x2.py` | 冻结后补充：CT 站位 × T 下包点的 2×2 收益矩阵（issue #1 剩余部分） |
+| `analysis/sup_multimap.py` | 冻结后补充：Mirage / Inferno 跨地图复现（issue #1） |
+| `analysis/plotstyle.py` | 全部图表的统一样式（英文、16:9、配色） |
+| `analysis/e1_human_kappa.py` | 人工核验评分完成后计算 κ |
 | `analysis/build_report.js` | 生成 `项目报告/项目报告.docx` |
 | `analysis/run_all.py` | 一键复现入口 |
 | `analysis/download_data.py` | 下载并校验主数据 |
@@ -186,12 +200,13 @@ Final Project/
 ├── web/                    ← index.html、启动网页.command、README.txt
 ├── 项目文档/               ← 研究设计文档 00–07、冻结记录
 ├── analysis/               ← 全部代码
+├── assets/radar/           ← Dust2 官方小地图（Awpy 1.2.3 / Valve，仅作教学展示，见 README.txt）
 ├── results/                ← 结果表、图、notes.md、deviations.md
 │   ├── rq1/ rq2/ rq3/      ← 各研究问题
 │   ├── calibration/ e1/    ← 检验校准、标签有效性（含人工核验材料）
 │   └── summary/            ← 关键数字、补充图、网页数据
 ├── data/                   ← 主数据（约 1.6 GB，不入库）
-├── tmp/                    ← TAGNet 固定版本的源码、对照数据、论文文本
+├── tmp/                    ← 本地临时文件（TAGNet 对照数据等，不入库）
 ├── 参考资料/  作者邮件/  课程要求/
 ```
 
