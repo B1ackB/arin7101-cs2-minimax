@@ -1,8 +1,9 @@
 {
   "name": "arin7101-cs2-minimax-report",
   "private": true,
-  "description": "Builds 项目报告/项目报告.docx (node analysis/build_report.js)",
+  "description": "Builds 项目报告/项目报告.docx and 汇报幻灯片/CS2_Minimax_Slides.pptx",
   "dependencies": {
-    "docx": "^9.5.0"
+    "docx": "^9.5.0",
+    "pptxgenjs": "^3.12.0"
   }
 }
