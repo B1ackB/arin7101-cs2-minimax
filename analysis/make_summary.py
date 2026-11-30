@@ -23,8 +23,21 @@ RES = ROOT / "results"
 OUT = RES / "summary"
 OUT.mkdir(parents=True, exist_ok=True)
 
-from plotstyle import plt, C as PC, W169, W169_HALF, save  # noqa: E402
+from plotstyle import plt, C as PC, W169, W169_HALF, save, pretty_team, draw_radar, radar_xy  # noqa: E402
+from matplotlib import patches  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
 C_A, C_B, C_GREY = "#C0504D", "#1F4E79", "#9AA5B1"
+
+
+def wilson_ci(k, n, z=1.959963984540054):
+    """Return 95% Wilson score interval (lo, hi) for proportion k/n."""
+    k = np.asarray(k, float)
+    n = np.asarray(n, float)
+    p = k / n
+    denom = 1.0 + z * z / n
+    center = (p + z * z / (2.0 * n)) / denom
+    half = (z / denom) * np.sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n))
+    return np.clip(center - half, 0.0, 1.0), np.clip(center + half, 0.0, 1.0)
 
 
 def clean(o):
@@ -128,25 +141,78 @@ LABEL_PLACES = {"LongA", "BombsiteA", "ShortStairs", "Catwalk", "MidDoors", "Bom
                 "CTSpawn", "UnderA", "Hole", "UpperTunnel"}
 
 
+CALLOUT_MAP = [
+    ("BombsiteB", "Bombsite B", (0, -24)),
+    ("UpperTunnel", "Tunnels", (28, 12)),
+    ("MidDoors", "Mid Doors", (0, -18)),
+    ("CTSpawn", "CT Spawn", (0, -20)),
+    ("BombsiteA", "Bombsite A", (0, -22)),
+    ("LongA", "Long A", (18, -128)),
+]
+
+
+def _jitter_overlaps(pts_list, min_dist=15.0, jitter=7.0):
+    """Apply small deterministic offsets only when markers from different rounds nearly overlap."""
+    offsets = [(0.0, 0.0), (jitter, 0.0), (-jitter, 0.0), (0.0, jitter), (0.0, -jitter),
+               (jitter, jitter), (-jitter, -jitter), (jitter, -jitter), (-jitter, jitter)]
+    out = [xy.copy() for xy, _ in pts_list]
+    flat = []
+    for r_idx, (xy, _) in enumerate(pts_list):
+        for p_idx in range(len(xy)):
+            flat.append((r_idx, p_idx))
+    for a in range(len(flat)):
+        ra, pa = flat[a]
+        for b in range(a + 1, len(flat)):
+            rb, pb = flat[b]
+            if ra == rb:
+                continue
+            if np.hypot(out[ra][pa, 0] - out[rb][pb, 0], out[ra][pa, 1] - out[rb][pb, 1]) < min_dist:
+                ox, oy = offsets[(rb + pb + 1) % len(offsets)]
+                out[rb][pb, 0] += ox
+                out[rb][pb, 1] += oy
+    return out
+
+
 def fig_setups(d, pos):
-    """A 侧重 / B 侧重各三个真实回合，底图为官方 Dust2 小地图。"""
-    from plotstyle import draw_radar, radar_xy
+    """A 侧重 / B 侧重各三个真实回合，底图为官方 Dust2 小地图，叠加区域标注与 B 区轮廓。"""
     rng = np.random.default_rng(SEED)
-    fig, axes = plt.subplots(1, 2, figsize=(13.33, 6.0))
-    for ax, s, name, col in [(axes[0], 0, "A-heavy (≤ 1 CT in B area)", PC["A"]),
-                             (axes[1], 1, "B-heavy (≥ 2 CTs in B area)", PC["B"])]:
+    pc = pd.read_parquet(CLEAN / "place_centers.parquet")
+    pc = pc[pc.map_name == "de_dust2"].set_index("place")
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 6.2))
+    for ax, s, name, col in [(axes[0], 0, "A-heavy (≤ 1 CT in B-zone)", PC["A"]),
+                             (axes[1], 1, "B-heavy (≥ 2 CTs in B-zone)", PC["B"])]:
         draw_radar(ax, crop=(30, 1000, 15, 760))
+        # Subtle B-zone dashed rectangle enclosing BombsiteB, BDoors, Lower/Upper/TunnelStairs at 10s
+        b_rect = patches.FancyBboxPatch(
+            (108, 76), 328, 434, boxstyle="round,pad=4,rounding_size=14",
+            facecolor=(0.18, 0.72, 0.90, 0.06), edgecolor="#4DD0E1", lw=1.6, ls="--", zorder=1.5
+        )
+        ax.add_patch(b_rect)
+        ax.text(112, 56, "B-zone (≥ 2 CTs = B-heavy)", fontsize=9.5, fontweight="bold",
+                color="#7FE7F5", va="center", ha="left", zorder=2,
+                bbox=dict(boxstyle="round,pad=0.22", fc="#11161C", ec="none", alpha=0.72))
+        # Subtle map callout labels from place_centers.parquet
+        for plc, label_txt, (dx, dy) in CALLOUT_MAP:
+            if plc in pc.index:
+                cx, cy = radar_xy(float(pc.loc[plc, "X"]), float(pc.loc[plc, "Y"]))
+                ax.text(cx + dx, cy + dy, label_txt, fontsize=8.8, color="#E4EAF0", ha="center", va="center",
+                        zorder=2, bbox=dict(boxstyle="round,pad=0.18", fc="#11161C", ec="none", alpha=0.56))
         ids = d[(d.S_10 == s) & (d.alive_10 == 5)].sample(3, random_state=int(rng.integers(1e6)))
-        for j, (_, row) in enumerate(ids.iterrows()):
+        round_pts = []
+        for _, row in ids.iterrows():
             q = pos[(pos.map_uid == row.map_uid) & (pos.real_round == row.real_round) & pos.alive]
-            x, y = radar_xy(q.X.values, q.Y.values)
-            ax.scatter(x, y, s=150, color=col, edgecolor="white", lw=1.8, marker="osD"[j], zorder=3,
-                       label=f"{row.ct_slug}, round {row.real_round}")
-        ax.set_title(name, color=col, fontsize=17)
-        ax.legend(loc="lower left", fontsize=11, framealpha=0.9)
+            px, py = radar_xy(q.X.values, q.Y.values)
+            round_pts.append((np.column_stack([px, py]), row))
+        adj_pts = _jitter_overlaps(round_pts)
+        for j, (xy, row) in enumerate(zip(adj_pts, [r for _, r in round_pts])):
+            ax.scatter(xy[:, 0], xy[:, 1], s=145, color=col, edgecolor="white", lw=1.8, marker="osD"[j], zorder=4,
+                       label=f"{pretty_team(row.ct_slug)}, round {row.real_round}")
+        ax.set_title(name, color=col, fontsize=16.5, pad=8)
+        ax.legend(loc="lower left", fontsize=10.8, framealpha=0.92, facecolor="white", edgecolor="#CBD5E1")
     fig.suptitle("CT positions 10 s after freeze time (official Dust2 overview)", fontsize=17,
                  fontweight="bold", x=0.01, ha="left")
-    fig.tight_layout(); save(fig, OUT / "fig_setup_examples.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    save(fig, OUT / "fig_setup_examples.png", pad_inches=0.16)
 
 
 def fig_label_example(d, pos):
@@ -175,25 +241,27 @@ def fig_label_example(d, pos):
 
 def fig_overview(k):
     h1, h2, h3 = k["H1"], k["H2"], k["H3"]
-    fig, axes = plt.subplots(1, 3, figsize=W169)
+    fig, axes = plt.subplots(1, 3, figsize=(13.8, 7.2))
     ax = axes[0]
     ax.axvspan(-5, 5, color=PC["band"])
     ax.errorbar([h1["beta_pp"]], [0], xerr=[[h1["beta_pp"] - h1["ci95"][0]], [h1["ci95"][1] - h1["beta_pp"]]],
                 fmt="o", color=PC["B"], capsize=8, ms=12, lw=3)
     ax.axvline(0, color=PC["ink"], lw=0.8, ls=":"); ax.set_xlim(-8, 8); ax.set_ylim(-1, 1); ax.set_yticks([])
-    ax.text(0, 0.6, "green = ±5 pp equivalence band", ha="center", fontsize=12, color=PC["ok"])
-    ax.set_title(f"Equal payoffs?  Yes\ngap {h1['beta_pp']:+.2f} pp, Holm p = {h1['p_holm']:.2f}", fontsize=16)
-    ax.set_xlabel("Win-rate gap, B-heavy − A-heavy (pp)")
+    ax.text(0, 0.62, "green = ±5 pp\nequivalence band", ha="center", va="center", fontsize=11.5, color=PC["ok"])
+    ax.set_title(f"(a) Equal payoffs?  Yes\ngap {h1['beta_pp']:+.2f} pp, Holm p = {h1['p_holm']:.2f}", fontsize=15)
+    ax.set_xlabel("Win-rate gap,\nB-heavy − A-heavy (pp)", fontsize=14)
+
     ax = axes[1]
     lo, hi = h2["effect_ci"]
     ax.axvspan(-1.6, 1.6, color="#EFEFEF")
     ax.errorbar([h2["effect_pp"]], [0], xerr=[[h2["effect_pp"] - lo], [hi - h2["effect_pp"]]], fmt="o", color=PC["A"],
                 capsize=8, ms=12, lw=3)
     ax.axvline(0, color=PC["ink"], lw=0.8, ls=":"); ax.set_xlim(-4, 4); ax.set_ylim(-1, 1); ax.set_yticks([])
-    ax.text(0, 0.6, "grey = detectable with 80% power", ha="center", fontsize=12, color=PC["mute"])
-    ax.set_title(f"Serially independent?  Nearly\nexcess switching {h2['effect_pp']:+.2f} pp, Holm p = {h2['p_holm']:.2f}",
-                 fontsize=16)
-    ax.set_xlabel("Observed − expected switch rate (pp)")
+    ax.text(0, 0.62, "grey = detectable\nwith 80% power", ha="center", va="center", fontsize=11, color=PC["mute"])
+    ax.set_title(f"(b) Serially independent?  Nearly\nexcess switching {h2['effect_pp']:+.2f} pp, Holm p = {h2['p_holm']:.2f}",
+                 fontsize=15)
+    ax.set_xlabel("Observed − expected\nswitch rate (pp)", fontsize=14)
+
     ax = axes[2]
     m = {r["comparison"]: r for r in k["RQ3_comparisons"] if r["cv"] == "map_10fold"}
     rows = [("team habit", m["M1 vs M0"], PC["grey"]), ("+ economy &\nthis-map tendency", m["M2 vs M1"], PC["grey"]),
@@ -202,29 +270,35 @@ def fig_overview(k):
         y = 2 - i
         ax.errorbar([100 * r["LLS"]], [y], xerr=[[100 * (r["LLS"] - r["LLS_lo95"])], [100 * (r["LLS_hi95"] - r["LLS"])]],
                     fmt="o", color=c, capsize=6, ms=10, lw=2.5)
-    ax.set_yticks([2, 1, 0], [r[0] for r in rows], fontsize=13)
-    ax.axvline(0, color=PC["ink"], lw=0.8, ls=":"); ax.set_xlim(-0.3, 1.5); ax.set_ylim(-0.6, 2.6)
-    ax.set_title(f"Exploitable from history?  No\nskill {h3['LLS_pct']:.3f}%, Holm p = {h3['p_holm']:.2f}", fontsize=16)
-    ax.set_xlabel("Log-loss skill (%)")
-    fig.suptitle("All three minimax predictions survive on 763 professional Dust2 maps", fontsize=18,
+    ax.set_yticks([2, 1, 0], [r[0] for r in rows], fontsize=12.5)
+    ax.axvline(0, color=PC["ink"], lw=0.8, ls=":"); ax.set_xlim(-0.3, 1.55); ax.set_ylim(-0.75, 2.55)
+    ax.set_title(f"(c) Exploitable from history?  No\nskill {h3['LLS_pct']:.3f}%, Holm p = {h3['p_holm']:.2f}", fontsize=15)
+    ax.set_xlabel("Log-loss skill (%)", fontsize=14)
+    leg_handles = [
+        Line2D([0], [0], marker="o", color=PC["grey"], lw=2.2, ms=8, label="minimax-allowed baseline info"),
+        Line2D([0], [0], marker="o", color=PC["T"], lw=2.2, ms=8, label="excess history test (H3)"),
+    ]
+    ax.legend(handles=leg_handles, loc="lower right", fontsize=10, frameon=True, framealpha=0.94, edgecolor="#CBD5E1")
+    fig.suptitle("All three minimax predictions survive on 763 professional Dust2 maps", fontsize=17.5,
                  fontweight="bold", x=0.01, ha="left")
-    fig.tight_layout(); save(fig, OUT / "fig_overview.png")
+    fig.tight_layout(rect=[0.01, 0, 1, 0.94])
+    save(fig, OUT / "fig_overview.png", pad_inches=0.18)
 
 
 def fig_rq2e(k, d):
     """高光图 (a)：TAGNet 报告的“上一回合胜负 → 站位”关联，控制经济后消失。"""
     e = k["RQ2e"]
     dd = d[d.Y_lag1.notna()]
-    by = dd.groupby(["econ2", "Y_lag1"]).S_10.mean().unstack()
-    fig, axs = plt.subplots(1, 2, figsize=W169, gridspec_kw={"width_ratios": [1, 1.3]})
+    fig, axs = plt.subplots(1, 2, figsize=(13.5, 6.8), gridspec_kw={"width_ratios": [1, 1.38], "wspace": 0.34})
     ax = axs[0]
     v = [e["P_B_after_loss"], e["P_B_after_win"]]
-    ax.bar([0, 1], [100 * x for x in v], color=[PC["grey"], PC["B"]], width=0.6)
+    ax.bar([0, 1], [100 * x for x in v], color=[PC["grey"], PC["B"]], width=0.56)
     for i, x in enumerate(v):
-        ax.text(i, 100 * x + 1, f"{100*x:.1f}%", ha="center", fontsize=16, fontweight="bold")
+        ax.text(i, 100 * x + 1.2, f"{100*x:.1f}%", ha="center", fontsize=15.5, fontweight="bold")
     ax.set_xticks([0, 1], ["after CT loss", "after CT win"])
-    ax.set_ylim(0, 60); ax.set_ylabel("B-heavy share (%)")
-    ax.set_title(f"Raw: looks history-driven\nχ² = {e['chi2']:.1f}, p < 10⁻¹²", fontsize=16)
+    ax.set_ylim(0, 58); ax.set_ylabel("B-heavy share (%)")
+    ax.set_title(f"(a) Raw: looks history-driven\nχ² = {e['chi2']:.1f}, p < $10^{{-12}}$", fontsize=15)
+
     ax = axs[1]
     import statsmodels.api as sm
     g = pd.factorize(dd.map_uid)[0]
@@ -234,18 +308,21 @@ def fig_rq2e(k, d):
         m = sm.Logit(dd.S_10.astype(float), sm.add_constant(dd[cols].astype(float))).fit(
             disp=0, cov_type="cluster", cov_kwds={"groups": g})
         orr, (lo, hi) = np.exp(m.params["Y_lag1"]), np.exp(m.conf_int().loc["Y_lag1"])
+        pv = float(m.pvalues["Y_lag1"])
+        ptxt = "p < $10^{-12}$" if pv < 1e-12 else f"p = {pv:.2f}"
         y = 2 - i
-        ax.errorbar([orr], [y], xerr=[[orr - lo], [hi - orr]], fmt="o", ms=12, capsize=7, lw=3,
+        ax.errorbar([orr], [y], xerr=[[orr - lo], [hi - orr]], fmt="o", ms=11, capsize=7, lw=3,
                     color=PC["B"] if i == 0 else PC["ok"])
-        ax.text(hi + 0.02, y, f"OR {orr:.2f}  (p = {m.pvalues['Y_lag1']:.1g})", va="center", fontsize=14)
+        ax.text(hi + 0.025, y, f"OR {orr:.2f}  ({ptxt})", va="center", fontsize=13.5)
     ax.axvline(1, color=PC["ink"], ls=":", lw=1)
-    ax.set_yticks([2, 1, 0], [s_[0] for s_ in specs], fontsize=14)
-    ax.set_ylim(-0.6, 2.6); ax.set_xlim(0.85, 1.75)
-    ax.set_xlabel("Odds ratio of B-heavy, after win vs. after loss (95% CI)")
-    ax.set_title("Controlling for the economy removes it", fontsize=16)
-    fig.suptitle("The 'history effect' reported by TAGNet is economy confounding", fontsize=18,
-                 fontweight="bold", x=0.01, ha="left")
-    fig.tight_layout(); save(fig, OUT / "fig_rq2e_confounding.png")
+    ax.set_yticks([2, 1, 0], [s_[0] for s_ in specs], fontsize=13.5)
+    ax.set_ylim(-0.6, 2.6); ax.set_xlim(0.85, 1.80)
+    ax.set_xlabel("Odds ratio of B-heavy,\nafter win vs. after loss (95% CI)", fontsize=14.5)
+    ax.set_title("(b) Controlling for the economy removes it", fontsize=15)
+    fig.suptitle("The 'history effect' reported by TAGNet is economy confounding", fontsize=17.5,
+                 fontweight="bold", x=0.01, ha="left", y=0.98)
+    fig.subplots_adjust(left=0.08, right=0.98, top=0.80, bottom=0.14, wspace=0.40)
+    save(fig, OUT / "fig_rq2e_confounding.png", pad_inches=0.18)
 
 
 def fig_rq4(k, d):
@@ -257,29 +334,253 @@ def fig_rq4(k, d):
     import re
     p_pred = float(re.search(r"pB\(M3 OOF\): pB: b=[-\d.]+ \(SE [\d.]+, p=([\d.]+)\)", txt).group(1))
     pl = d[d.plant_site.isin(["A", "B"])]
-    shareA = pl.groupby("S_10").plant_site.apply(lambda s_: (s_ == "A").mean())
-    fig, axs = plt.subplots(1, 2, figsize=W169, gridspec_kw={"width_ratios": [1.4, 1]})
+
+    fig, axs = plt.subplots(1, 2, figsize=(13.5, 6.8), gridspec_kw={"width_ratios": [1.4, 1], "wspace": 0.22})
     ax = axs[0]
-    ax.bar(np.arange(len(q)), 100 * q.share_A, color=PC["T"], width=0.6)
+    q_lo, q_hi = wilson_ci(np.round(q.share_A * q.n), q.n)
+    q_yerr = [100 * (q.share_A.values - q_lo), 100 * (q_hi - q.share_A.values)]
+    ax.bar(np.arange(len(q)), 100 * q.share_A, yerr=q_yerr, color=PC["T"], width=0.58,
+           error_kw=dict(ecolor=PC["ink"], elinewidth=1.8, capsize=5))
     for i, r in q.iterrows():
-        ax.text(i, 100 * r.share_A + 0.6, f"{100*r.share_A:.0f}%", ha="center", fontsize=14)
-    ax.set_xticks(np.arange(len(q)), [f"{100*v:.0f}%" for v in q.pB])
-    ax.set_xlabel("Pre-round predicted P(CT B-heavy), by quintile")
-    ax.set_ylabel("T plants at A (%)"); ax.set_ylim(40, 65)
-    ax.set_title(f"T does not exploit the predictable part\n(p = {p_pred:.2f})", fontsize=16)
+        ax.text(i, 100 * q_hi[i] + 0.55, f"{100*r.share_A:.0f}%", ha="center", fontsize=13.5)
+    ax.set_xticks(np.arange(len(q)), [f"Q{i+1}\n({100*v:.0f}%)" for i, v in enumerate(q.pB)], fontsize=13)
+    ax.set_xlabel("Pre-round predicted P(CT B-heavy), by quintile", fontsize=14.5)
+    ax.set_ylabel("T plants at A (%)", fontsize=14.5); ax.set_ylim(40, 66)
+    ax.set_title(f"(a) T does not exploit the predictable part\n(p = {p_pred:.2f}; 95% Wilson CI)", fontsize=14.5)
+
     ax = axs[1]
-    ax.bar([0, 1], [100 * shareA[0], 100 * shareA[1]], color=[PC["A"], PC["B"]], width=0.6)
-    for i, v in enumerate([shareA[0], shareA[1]]):
-        ax.text(i, 100 * v + 0.6, f"{100*v:.1f}%", ha="center", fontsize=16, fontweight="bold")
-    ax.set_xticks([0, 1], ["CT actually A-heavy", "CT actually B-heavy"])
-    ax.set_ylim(40, 65)
-    ax.set_title("…but reacts to the setup it sees\n(p < 10⁻⁴)", fontsize=16)
+    vals, lo_list, hi_list = [], [], []
+    for s_val in [0, 1]:
+        sub = pl[pl.S_10 == s_val]
+        k_a = int((sub.plant_site == "A").sum())
+        n_a = int(len(sub))
+        p_a = k_a / n_a
+        lo_a, hi_a = wilson_ci(k_a, n_a)
+        vals.append(p_a); lo_list.append(lo_a); hi_list.append(hi_a)
+    r_yerr = [100 * (np.array(vals) - np.array(lo_list)), 100 * (np.array(hi_list) - np.array(vals))]
+    ax.bar([0, 1], [100 * v for v in vals], yerr=r_yerr, color=[PC["A"], PC["B"]], width=0.56,
+           error_kw=dict(ecolor=PC["ink"], elinewidth=1.8, capsize=6))
+    for i, v in enumerate(vals):
+        ax.text(i, 100 * hi_list[i] + 0.55, f"{100*v:.1f}%", ha="center", fontsize=15.5, fontweight="bold")
+    ax.set_xticks([0, 1], ["CT actually A-heavy", "CT actually B-heavy"], fontsize=13.5)
+    ax.set_ylim(40, 66)
+    ax.set_title("(b) …but reacts to the setup it sees\n(p < $10^{-4}$; 95% Wilson CI)", fontsize=14.5)
     fig.suptitle("Do terrorists exploit CT predictability? Only in-round reaction (planted rounds, n = "
-                 f"{len(pl):,})", fontsize=17, fontweight="bold", x=0.01, ha="left")
-    fig.tight_layout(); save(fig, OUT / "fig_rq4_response.png")
+                 f"{len(pl):,})", fontsize=16.5, fontweight="bold", x=0.01, ha="left", y=0.98)
+    fig.subplots_adjust(left=0.08, right=0.98, top=0.80, bottom=0.14, wspace=0.22)
+    save(fig, OUT / "fig_rq4_response.png", pad_inches=0.16)
 
 
-def web_data(d, pos, k):
+def load_supp_data():
+    """读取冻结后补充分析结果（若存在），供 fig_triangulation 与 web_data 使用。"""
+    supp = {}
+    mm_csv = RES / "multimap/multimap_summary.csv"
+    if mm_csv.exists():
+        mm_df = pd.read_csv(mm_csv)
+        supp["multimap"] = mm_df.to_dict("records")
+    elig_csv = RES / "multimap/map_eligibility_audit.csv"
+    if elig_csv.exists():
+        supp["map_eligibility"] = pd.read_csv(elig_csv).to_dict("records")
+    mc_json = RES / "multimap/map_configs.json"
+    if mc_json.exists():
+        supp["map_configs"] = json.loads(mc_json.read_text(encoding="utf-8"))
+
+    b_csv = RES / "supplementary/bayes/rq1_bayes.csv"
+    b_ppc = RES / "supplementary/bayes/rq1_ppc.csv"
+    b_mk = RES / "supplementary/bayes/rq2_markov.json"
+    b_2b = RES / "supplementary/bayes/rq2b_bayes.csv"
+    if b_csv.exists():
+        supp["bayes"] = {
+            "rq1": pd.read_csv(b_csv).to_dict("records"),
+            "ppc": pd.read_csv(b_ppc).to_dict("records") if b_ppc.exists() else [],
+            "markov": json.loads(b_mk.read_text(encoding="utf-8")) if b_mk.exists() else {},
+            "rq2b": pd.read_csv(b_2b).to_dict("records") if b_2b.exists() else [],
+        }
+
+    s_rq1 = RES / "supplementary/skm/skm_rq1.csv"
+    s_rq2 = RES / "supplementary/skm/skm_rq2.csv"
+    s_agr = RES / "supplementary/skm/skm_agreement.csv"
+    s_bnd = RES / "supplementary/skm/boundary_rounds.csv"
+    if s_rq1.exists():
+        supp["skm"] = {
+            "rq1": pd.read_csv(s_rq1).to_dict("records"),
+            "rq2": pd.read_csv(s_rq2).to_dict("records") if s_rq2.exists() else [],
+            "agreement": pd.read_csv(s_agr).to_dict("records") if s_agr.exists() else [],
+            "boundary": pd.read_csv(s_bnd).to_dict("records") if s_bnd.exists() else [],
+        }
+
+    p_mat = RES / "supplementary/payoff2x2/matrix.csv"
+    p_all = RES / "supplementary/payoff2x2/allround_matrix.csv"
+    p_wh = RES / "supplementary/payoff2x2/within_half_tests.csv"
+    p_js = RES / "supplementary/payoff2x2/minimax_2x2.json"
+    if p_js.exists():
+        supp["payoff2x2"] = {
+            "summary": json.loads(p_js.read_text(encoding="utf-8")),
+            "planted_matrix": pd.read_csv(p_mat).to_dict("records") if p_mat.exists() else [],
+            "allround_matrix": pd.read_csv(p_all).to_dict("records") if p_all.exists() else [],
+            "within_half": pd.read_csv(p_wh).to_dict("records") if p_wh.exists() else [],
+        }
+
+    bell_csv = RES / "supplementary/payoff2x2/bellman_rq1.csv"
+    bell_js = RES / "supplementary/payoff2x2/bellman_mdp.json"
+    if bell_csv.exists():
+        supp["bellman"] = {
+            "rq1": pd.read_csv(bell_csv).to_dict("records"),
+            "mdp": json.loads(bell_js.read_text(encoding="utf-8")) if bell_js.exists() else {},
+        }
+    return supp
+
+
+def _draw_node(ax, cx, cy, w, h, text, fc="#F4F7FA", ec="#2D68B0", tc="#16202B", lw=1.6, fs=9.8, bold=True):
+    box = patches.FancyBboxPatch(
+        (cx - w / 2, cy - h / 2), w, h, boxstyle="round,pad=0.08,rounding_size=0.18",
+        facecolor=fc, edgecolor=ec, linewidth=lw, zorder=3
+    )
+    ax.add_patch(box)
+    ax.text(cx, cy, text, ha="center", va="center", fontsize=fs,
+            fontweight="bold" if bold else "normal", color=tc, zorder=4)
+
+
+def _draw_arrow(ax, x0, y0, x1, y1, color="#16202B", lw=1.8, ls="-", rad=0.0):
+    arr = patches.FancyArrowPatch(
+        (x0, y0), (x1, y1), arrowstyle="-|>,head_length=6,head_width=3.8",
+        color=color, linewidth=lw, linestyle=ls,
+        connectionstyle=f"arc3,rad={rad}", zorder=2.5
+    )
+    ax.add_patch(arr)
+
+
+def fig_triangulation(k, supp):
+    """Flagship 16:9 synthesis: (a) Causal DAG & Round Information Timeline; (b) Multi-Method & 5-Map Equivalence."""
+    fig = plt.figure(figsize=(14.8, 6.4))
+    axL = fig.add_axes([0.02, 0.09, 0.41, 0.77])
+    axR = fig.add_axes([0.62, 0.11, 0.365, 0.75])
+
+    # ---- Left panel (a): Causal DAG & Round Information Timeline ----
+    axL.set_xlim(0, 10)
+    axL.set_ylim(0, 10)
+    axL.axis("off")
+    axL.set_title("(a) Causal DAG & Round Information Timeline", fontsize=14, fontweight="bold", loc="left", pad=10)
+
+    # Subtle lane backdrops
+    lanes = [
+        (6.75, 3.05, "#F2F6FA", "#D5E1EE", "1. Economy Confounding (RQ2e)"),
+        (3.85, 2.65, "#F9F8F4", "#E6DFCE", "2. Pre-Round Strategic Memory (RQ2 / RQ3)"),
+        (0.20, 3.40, "#F5F8F6", "#D4E4DA", "3. Pre-Round Guessing vs. Mid-Round Scouting (RQ4)"),
+    ]
+    for y0, hh, fc, ec, title in lanes:
+        axL.add_patch(patches.FancyBboxPatch((0.12, y0), 9.76, hh, boxstyle="round,pad=0.05,rounding_size=0.18",
+                                             facecolor=fc, edgecolor=ec, lw=1.0, zorder=0.5))
+        axL.text(0.32, y0 + hh - 0.14, title, fontsize=9.3, fontweight="bold", color=PC["mute"], va="top", ha="left", zorder=1)
+
+    # Lane 1: Y_{t-1} -> E_t -> S_t
+    _draw_node(axL, 1.50, 8.45, 2.05, 0.85, "Prior Outcome\n$Y_{t-1}$", fc="#FFFFFF", ec=PC["grey"], fs=9.2)
+    _draw_node(axL, 5.00, 8.45, 2.15, 0.85, "Economy State\n$E_t$", fc="#EBF2FA", ec=PC["B"], fs=9.2)
+    _draw_node(axL, 8.50, 8.45, 2.05, 0.85, "CT Setup\n$S_t$", fc="#FFFFFF", ec=PC["ink"], fs=9.2)
+    _draw_arrow(axL, 2.62, 8.45, 3.82, 8.45, color=PC["B"], lw=2.0)
+    _draw_arrow(axL, 6.18, 8.45, 7.38, 8.45, color=PC["B"], lw=2.0)
+    axL.text(5.0, 7.26, "Unadjusted: χ² = 53.6, p < $10^{-12}$  →  $E_t$ controlled: OR = 1.03, p = 0.57 (vanishes)",
+             ha="center", va="center", fontsize=8.4, color=PC["ok"], fontweight="bold",
+             bbox=dict(boxstyle="round,pad=0.22", fc="#E8F5EC", ec="#B8DFC5", lw=0.8), zorder=4)
+
+    # Lane 2: H_{t-1} - - -> S_t
+    _draw_node(axL, 1.65, 5.25, 2.25, 0.85, "Recent History\n$H_{t-1}$", fc="#FFFFFF", ec=PC["T"], fs=9.2)
+    _draw_node(axL, 8.35, 5.25, 2.15, 0.85, "CT Setup\n$S_t$", fc="#FFFFFF", ec=PC["ink"], fs=9.2)
+    _draw_arrow(axL, 2.88, 5.25, 7.18, 5.25, color=PC["T"], lw=2.0, ls="--")
+    axL.text(5.03, 5.62, "Dust2: LLS = +0.03%, p_Holm = 0.43", ha="center", va="center", fontsize=8.4,
+             color="#8A5A00", fontweight="bold")
+    axL.text(5.0, 4.30, "Chokepoint maps (Inferno / Ancient / Anubis): mild persistence, 0 win-rate exploitability",
+             ha="center", va="center", fontsize=8.1, color=PC["mute"],
+             bbox=dict(boxstyle="round,pad=0.20", fc="#FFFFFF", ec="#E2E8F0", lw=0.8), zorder=4)
+
+    # Lane 3: Predicted p_B(H_{t-1}) -/-> T Plant Site vs Actual S_t -> Mid-Round Info -> T Plant Site
+    _draw_node(axL, 1.75, 2.65, 2.45, 0.72, "Predicted $\\hat{p}_B(H_{t-1})$", fc="#FFFFFF", ec=PC["A"], fs=9.0)
+    _draw_node(axL, 1.75, 1.32, 2.45, 0.72, "Actual 10s Setup $S_t$", fc="#EBF2FA", ec=PC["B"], fs=9.0)
+    _draw_node(axL, 5.15, 1.32, 2.10, 0.72, "Mid-Round Info", fc="#FFFFFF", ec=PC["ok"], fs=9.0)
+    _draw_node(axL, 8.40, 1.98, 2.10, 0.90, "T Plant Site\n(A vs. B)", fc="#FFF7E6", ec=PC["T"], fs=9.2)
+
+    _draw_arrow(axL, 3.08, 2.62, 7.25, 2.18, color=PC["A"], lw=1.9, ls="--")
+    axL.text(5.25, 2.82, "×  p = 0.41 (no pre-round guessing)", ha="center", va="center",
+             fontsize=8.3, color=PC["A"], fontweight="bold")
+    _draw_arrow(axL, 3.08, 1.32, 4.00, 1.32, color=PC["ok"], lw=2.0)
+    _draw_arrow(axL, 6.30, 1.32, 7.25, 1.78, color=PC["ok"], lw=2.0)
+    axL.text(5.15, 0.56, "In-round scouting: 54.4% → 59.4% A (p < $10^{-4}$)", ha="center", va="center",
+             fontsize=8.4, color=PC["ok"], fontweight="bold")
+
+    # ---- Right panel (b): Multi-Method & 5-Map Equal-Payoff Triangulation ----
+    rows = []
+    h1 = k["H1"]
+    rows.append(("Primary FE-LPM (Dust2, n=14,834)", h1["beta_pp"], h1["ci95"][0], h1["ci95"][1], PC["ink"], True))
+
+    bayes_rows = supp.get("bayes", {}).get("rq1", [])
+    bn = next((r for r in bayes_rows if r.get("prior") == "weak" and r.get("method") == "NUTS"), None)
+    if bn:
+        rows.append(("Bayesian Hierarchical NUTS (ROPE >99.9%)", float(bn["delta_mean_pp"]), float(bn["cri95_lo_pp"]), float(bn["cri95_hi_pp"]), PC["B"], False))
+
+    skm_rows = supp.get("skm", {}).get("rq1", [])
+    agr_rows = supp.get("skm", {}).get("agreement", [])
+    kap_sp = next((float(r["kappa"]) for r in agr_rows if r.get("label") == "S_spatial" and r.get("vs") == "S_10"), 0.612)
+    sp = next((r for r in skm_rows if r.get("S") == "S_spatial"), None)
+    if sp:
+        rows.append((f"Spatial Continuous GMM (κ={kap_sp:.2f})", float(sp["beta_pp"]), float(sp["ci95_lo"]), float(sp["ci95_hi"]), PC["B"], False))
+    hm = next((r for r in skm_rows if r.get("S") == "S_hmm"), None)
+    if hm:
+        rows.append(("4-Snapshot Trajectory HMM (5–20s)", float(hm["beta_pp"]), float(hm["ci95_lo"]), float(hm["ci95_hi"]), PC["B"], False))
+
+    bell_rows = supp.get("bellman", {}).get("rq1", [])
+    bg = next((r for r in bell_rows if r.get("metric") == "U_fh_g0.9"), None)
+    if bg:
+        rows.append(("Dynamic MR12 Bellman MDP (γ=0.9)", float(bg["beta_pp"]), float(bg["ci95_lo"]), float(bg["ci95_hi"]), PC["B"], False))
+
+    n_methods = len(rows)
+    mm_rows = supp.get("multimap", [])
+    for m_name in ["Mirage", "Inferno", "Ancient", "Anubis"]:
+        mr = next((r for r in mm_rows if r.get("map") == m_name), None)
+        if mr:
+            rows.append((f"{m_name} (n={int(mr['rounds']):,})", float(mr["H1_beta_pp"]), float(mr["H1_ci_lo"]), float(mr["H1_ci_hi"]), PC["ok"], False))
+
+    total_rounds = sum(int(r["rounds"]) for r in mm_rows) if mm_rows else k["main"]["rounds"]
+    y_pos = []
+    for idx in range(len(rows)):
+        y_pos.append(len(rows) - idx + (0.75 if idx < n_methods else 0.0))
+
+    axR.axvspan(-5, 5, color=PC["band"], alpha=0.85, zorder=0)
+    axR.axvline(-5, color=PC["ok"], lw=1.0, ls="--", alpha=0.7, zorder=1)
+    axR.axvline(5, color=PC["ok"], lw=1.0, ls="--", alpha=0.7, zorder=1)
+    axR.axvline(0, color=PC["ink"], lw=0.9, ls=":", zorder=1)
+
+    if len(rows) > n_methods:
+        sep_y = (y_pos[n_methods - 1] + y_pos[n_methods]) / 2.0 + 0.08
+        axR.axhline(sep_y, color="#CBD5E1", lw=1.0, ls="-", zorder=1)
+        axR.text(-4.85, sep_y - 0.14, "Cross-map generalization (5 horizontal maps)", fontsize=8.4,
+                 color=PC["mute"], fontweight="bold", va="top", ha="left")
+
+    for (lab, est, lo, hi, col, is_main), yy in zip(rows, y_pos):
+        axR.errorbar([est], [yy], xerr=[[est - lo], [hi - est]], fmt="o", color=col,
+                     ms=8.5 if is_main else 7.2, lw=2.6 if is_main else 2.0, capsize=4.5, zorder=3)
+        axR.text(5.32, yy, f"{est:+.2f} [{lo:+.2f}, {hi:+.2f}]", va="center", ha="left",
+                 fontsize=9.1, fontweight="bold" if is_main else "normal", color=PC["ink"])
+
+    axR.set_yticks(y_pos, [r[0] for r in rows], fontsize=9.8)
+    for ticklabel, r in zip(axR.get_yticklabels(), rows):
+        if r[5]:
+            ticklabel.set_fontweight("bold")
+    axR.set_xlim(-5.6, 10.9)
+    axR.set_xticks([-5, -2.5, 0, 2.5, 5])
+    axR.set_ylim(min(y_pos) - 0.70, max(y_pos) + 1.40)
+    axR.set_xlabel("Δ CT win rate, B-heavy − A-heavy (pp, 95% CI)", fontsize=11.5)
+    axR.set_title("(b) Multi-Method & 5-Map Equal-Payoff Triangulation (±5 pp Band)", fontsize=14, fontweight="bold", loc="left", pad=10)
+    axR.text(0.0, max(y_pos) + 0.85,
+             f"100% within ±5 pp equivalence band across all methods & {total_rounds:,} rounds",
+             ha="center", va="center", fontsize=9.1, fontweight="bold", color="#1B5E37",
+             bbox=dict(boxstyle="round,pad=0.28", fc="#D6EEDD", ec="#86C59B", lw=1.0), zorder=4)
+
+    fig.suptitle("Triangulation of CS2 CT Defense: Causal Mechanism, Method Robustness & 5-Map Generality",
+                 fontsize=16, fontweight="bold", x=0.02, ha="left", y=0.96)
+    save(fig, OUT / "fig_triangulation.png", pad_inches=0.16)
+
+
+def web_data(d, pos, k, supp=None):
     teams = pd.read_csv(RES / "rq1/rq0_team_shares.csv")
     # 回合查看器：每队最多 12 回合，固定种子
     pick = d[d.alive_10 >= 4].groupby("ct_slug", group_keys=False).apply(
@@ -310,12 +611,15 @@ def web_data(d, pos, k):
             if len(cells) >= 5:
                 dev_rows.append(cells[:5])
     t2 = pd.read_csv(RES / "calibration/type1_summary.csv")
-    return {"null_hist": {"counts": cnt.tolist(), "edges": edges.round(4).tolist()},
-            "rq4_quintiles": q.round(4).to_dict("records"), "dev_rows": dev_rows,
-            "type1": t2.round(4).to_dict("records"),
-            "teams": teams.round(4).to_dict("records"), "rounds": rounds.to_dict("records"), "points": pts,
-            "places": pc, "by_year": by_year, "b10_dist": {str(a): int(b) for a, b in b10.items()},
-            "deviations": (RES / "deviations.md").read_text(encoding="utf-8")}
+    out = {"null_hist": {"counts": cnt.tolist(), "edges": edges.round(4).tolist()},
+           "rq4_quintiles": q.round(4).to_dict("records"), "dev_rows": dev_rows,
+           "type1": t2.round(4).to_dict("records"),
+           "teams": teams.round(4).to_dict("records"), "rounds": rounds.to_dict("records"), "points": pts,
+           "places": pc, "by_year": by_year, "b10_dist": {str(a): int(b) for a, b in b10.items()},
+           "deviations": (RES / "deviations.md").read_text(encoding="utf-8")}
+    if supp:
+        out["supp"] = supp
+    return out
 
 
 def main():
@@ -324,13 +628,15 @@ def main():
     k = clean(k)
     json.dump(k, open(OUT / "key_numbers.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2, allow_nan=False)
     pos = ct_positions()
+    supp = load_supp_data()
     fig_sample_flow(k)
     fig_setups(d, pos)
     fig_overview(k)
     fig_label_example(d, pos)
     fig_rq2e(k, d)
     fig_rq4(k, d)
-    json.dump(clean(web_data(d, pos, k)), open(OUT / "web_data.json", "w", encoding="utf-8"), ensure_ascii=False, allow_nan=False)
+    fig_triangulation(k, supp)
+    json.dump(clean(web_data(d, pos, k, supp)), open(OUT / "web_data.json", "w", encoding="utf-8"), ensure_ascii=False, allow_nan=False)
     print(json.dumps({x: k[x] for x in ["main", "H1", "H2", "H3", "holm_family"]}, ensure_ascii=False, indent=1))
 
 

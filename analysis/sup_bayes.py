@@ -231,7 +231,8 @@ def markov_vi(M, seed, steps=4000):
 
 
 def markov_switch_pp(post, M):
-    """β 换算成切换率：S_{t−1} 由 0→1 时，P(S_t=1) 的平均变化（百分点）——“保持上一回合站位”的额外概率。"""
+    """Average marginal persistence P(S_t = 1 | S_{t-1} = 1) - P(S_t = 1 | S_{t-1} = 0) in percentage points
+    (i.e. B-heavy state persistence when previous round was B-heavy rather than A-heavy, not -1 * switch rate)."""
     sf, eb, e, ep, seq = (np.asarray(M[k]) for k in ("sfirst", "ebar", "e", "eprev", "seq"))
     out = []
     for i in range(0, len(post["beta"]), 400):
@@ -367,7 +368,7 @@ def main(quick):
         gc.collect()
     # ---------------- RQ1：Laplace / ADVI vs NUTS（weak 先验）
     approx = {}
-    for kind, steps in (("laplace", 3000 if quick else 8000), ("advi", 3000 if quick else 10000)):
+    for kind, steps in (("laplace", 2500 if quick else 5000), ("advi", 3000 if quick else 10000)):
         post, secs, loss = fit_approx(A, Y, PRIORS["weak"], kind, steps)
         dl = ame_draws(post, A)
         approx[kind] = dl
@@ -408,10 +409,19 @@ def main(quick):
         xp = m.perm_X(x, rng, 1, "strat")[0].astype(int)
         null_vi.append(markov_vi(markov_arrays(m, xp), SEED + 1 + i))
     null_vi = np.array(null_vi)
-    beta_adj = mp["beta"] - null_vi.mean()
+    null_vi_se = float(null_vi.std(ddof=1) / np.sqrt(len(null_vi)))
+    beta_vi_adj = float(obs_vi - null_vi.mean())
+    null_draws = rng.normal(null_vi.mean(), null_vi_se, size=len(mp["beta"]))
+    beta_adj = mp["beta"] - null_draws
+    nuts_weak = res[0]
+    lap_weak = [row for row in res if row["method"].startswith("Laplace")][0]
     mk = dict(n_transitions=int(len(np.asarray(M["S"]))), n_seq=M["n_seq"], secs=round(time.time() - t, 1),
               beta_mean=float(mp["beta"].mean()), beta_cri95=np.percentile(mp["beta"], [2.5, 97.5]).round(4).tolist(),
-              beta_vi_observed=obs_vi, null_beta_vi_mean=float(null_vi.mean()), null_beta_vi_sd=float(null_vi.std()),
+              beta_vi_observed=obs_vi, null_beta_vi_mean=float(null_vi.mean()),
+              null_beta_vi_sd=float(null_vi.std(ddof=1)), null_beta_vi_se=null_vi_se,
+              beta_vi_adj=beta_vi_adj,
+              beta_vi_adj_ci95=[round(beta_vi_adj - 1.96 * null_vi_se, 4),
+                                round(beta_vi_adj + 1.96 * null_vi_se, 4)],
               n_null=int(len(null_vi)),
               beta_adj_mean=float(beta_adj.mean()), beta_adj_cri95=np.percentile(beta_adj, [2.5, 97.5]).round(4).tolist(),
               P_beta_adj_gt_0=float((beta_adj > 0).mean()),
@@ -420,7 +430,19 @@ def main(quick):
               min_ess=min(float(np.min(v["n_eff"])) for v in sm_.values()),
               divergences=int(np.asarray(mc.get_extra_fields()["diverging"]).sum()),
               gamma_econ2_mean=float(mp["gamma"].mean()), lambda_first_mean=float(mp["lambda"].mean()),
-              tau_seq_mean=float(mp["tau"].mean()))
+              tau_seq_mean=float(mp["tau"].mean()),
+              estimator_alignment_note=(
+                  "beta_vi_adj = beta_vi_observed - null_beta_vi_mean compares VI-to-VI on the exact same "
+                  "AutoNormal estimator (eliminating the VI-vs-NUTS discrepancy), while beta_adj propagates "
+                  "null_beta_vi_se = null_sd / sqrt(n_null) into beta_adj_cri95."
+              ),
+              laplace_vs_nuts_rq1_variance=dict(
+                  nuts_sigma_team=round(nuts_weak["sigma_team_mean"], 4),
+                  nuts_tau_half=round(nuts_weak["tau_half_mean"], 4),
+                  laplace_sigma_team=round(lap_weak["sigma_team_mean"], 4),
+                  laplace_tau_half=round(lap_weak["tau_half_mean"], 4),
+                  note="Laplace approximates near-zero log-scale variance components poorly (heavy exp right tail), while NUTS & Laplace agree closely on AME Δ.",
+              ))
     json.dump(mk, open(OUT / "rq2_markov.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print("RQ2 Markov:", mk, flush=True)
 
@@ -464,12 +486,12 @@ def main(quick):
               open(OUT / "rq2b_perm_null.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
     figure(deltas, approx, freq, mp["beta"], null_vi, cells, ls_adj)
-    figure_ppc(pp_stats, pp_obs)
+    figure_ppc(pp_stats, pp_obs, pp["ppp"].to_numpy())
     print(f"done in {time.time() - t0:.0f}s")
 
 
 def figure(deltas, approx, freq, beta, null_vi, cells, ls_adj):
-    fig, ax = plt.subplots(1, 3, figsize=W169, gridspec_kw={"width_ratios": [1.2, 1, 1.15]})
+    fig, ax = plt.subplots(1, 3, figsize=W169, gridspec_kw={"width_ratios": [1.2, 1, 1.2]})
     # (a) Δ 后验 + ROPE + 推断方法对比
     a = ax[0]
     a.axvspan(-5, 5, color=C["band"], alpha=0.7, label="ROPE ±5 pp (= SESOI)")
@@ -480,23 +502,27 @@ def figure(deltas, approx, freq, beta, null_vi, cells, ls_adj):
         h, e = np.histogram(100 * approx[k], bins=bins, density=True)
         a.plot((e[1:] + e[:-1]) / 2, h, color=col, ls=ls, lw=2.2,
                label={"laplace": "Laplace approx.", "advi": "Mean-field VI"}[k])
-    yb = -0.06 * a.get_ylim()[1]
+    ymax0 = a.get_ylim()[1]
+    yb = -0.055 * ymax0
     a.plot([freq.ci95_lo, freq.ci95_hi], [yb, yb], color=C["ink"], lw=4, solid_capstyle="butt",
            label="frequentist 95% CI")
     a.plot(freq.beta_pp, yb, "o", color="white", mec=C["ink"], ms=8)
     a.set_xlim(-6, 6)
+    a.set_ylim(-0.10 * ymax0, ymax0 * 1.32)
     a.set_xlabel("Δ win-rate gap (pp)")
     a.set_ylabel("posterior density")
     a.set_title("RQ1  P(|Δ| < 5 pp) > 0.999", fontsize=16)
-    a.legend(fontsize=10, loc="upper left", frameon=True, facecolor="white", edgecolor="none", framealpha=0.85)
+    a.legend(fontsize=9.5, loc="upper left", frameon=True, facecolor="white", edgecolor="none", framealpha=0.85)
     # (b) Markov β
     a = ax[1]
     a.hist(beta, bins=50, density=True, color=C["B"], alpha=0.6, label="posterior β (NUTS)")
-    a.hist(null_vi, bins=15, density=True, color=C["grey"], alpha=0.7, label="null: permuted data")
+    a.hist(null_vi, bins=15, density=True, color=C["grey"], alpha=0.7, label="null: permuted data (VI)")
     a.axvline(0, color=C["ink"], lw=0.8, ls=":")
+    ymin_b, ymax_b = a.get_ylim()
+    a.set_ylim(ymin_b, ymax_b * 1.32)
     a.set_xlabel("β: stay-on-previous-setup (logit)")
     a.set_title("RQ2  Markov state dependence", fontsize=16)
-    a.legend(fontsize=10, frameon=False, loc="upper left")
+    a.legend(fontsize=9.5, frameon=False, loc="upper left")
     # (c) RQ2b 层级收缩
     a = ax[2]
     cl = cells.reset_index(drop=True)
@@ -504,8 +530,8 @@ def figure(deltas, approx, freq, beta, null_vi, cells, ls_adj):
     a.scatter(100 * cl.raw_rate, yy, marker="x", color=C["grey"], s=60, label="raw rate", zorder=3)
     a.errorbar(100 * cl.post_mean, yy, xerr=[100 * (cl.post_mean - cl.post_lo), 100 * (cl.post_hi - cl.post_mean)],
                fmt="o", color=C["A"], capsize=3, label="posterior (hierarchical)")
-    a.set_yticks(yy, [f"{'B' if r.S_prev else 'A'}-heavy, {'full' if r.econ2 else 'eco'}, {r.cell.replace('after ', '')} ({r.n:,})"
-                      for r in cl.itertuples()], fontsize=11)
+    a.set_yticks(yy, [f"{'B' if r.S_prev else 'A'}-heavy, {'full' if r.econ2 else 'not full buy'}, {r.cell.replace('after ', '')} ({r.n:,})"
+                      for r in cl.itertuples()], fontsize=10.5)
     a.set_xlabel("P(switch) (%)")
     a.set_title(f"RQ2b  lose-shift {100*ls_adj.mean():+.1f} pp\n(bias-corrected; 95% CrI "
                 f"{100*np.percentile(ls_adj, 2.5):.1f} to {100*np.percentile(ls_adj, 97.5):.1f})", fontsize=14)
@@ -515,14 +541,14 @@ def figure(deltas, approx, freq, beta, null_vi, cells, ls_adj):
     save(fig, OUT / "fig_bayes.png")
 
 
-def figure_ppc(stats, obs):
+def figure_ppc(stats, obs, pp_vals):
     fig, ax = plt.subplots(2, 3, figsize=W169)
     for j, a in enumerate(ax.flat):
         a.hist(100 * stats[:, j], bins=30, color=C["grey"])
         a.axvline(100 * obs[j], color=C["A"], lw=2.5)
-        a.set_title(PPC_NAMES[j], fontsize=13)
+        a.set_title(f"{PPC_NAMES[j]}\n(empirical Bayesian p = {pp_vals[j]:.3f})", fontsize=12.5)
         a.set_yticks([])
-        a.set_xlabel("%")
+        a.set_xlabel("CT win rate (%)")
     fig.suptitle("RQ1 posterior predictive checks (grey = replicated, red = observed)", fontsize=17,
                  fontweight="bold", x=0.01, ha="left")
     fig.tight_layout()

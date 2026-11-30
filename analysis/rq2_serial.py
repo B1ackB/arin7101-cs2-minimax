@@ -16,7 +16,10 @@ rq2_serial.py — RQ2 序列独立（H2 主检验 + RQ2b/RQ2c/RQ2e + E5 稳健�
 * 子样本（RQ2c、仅 5 人存活、仅常规时间）：在子样本上用同一 S4 规则重新切分序列（要求真实回合号连续）。
 """
 import sys
+import math
 import argparse
+import itertools
+import functools
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -68,18 +71,54 @@ def zstat(sw, Em1, V):
     return (sw - Em1) / np.sqrt(V)
 
 
-def perm_switches(S, g, adj, B, rng, batch=250):
-    """分组内置换：对每次置换返回总切换数。向量化：随机键 g+U 排序。"""
-    N = len(S)
-    base = np.argsort(g, kind="stable")
-    gf = g.astype(np.float64)
+@functools.lru_cache(maxsize=None)
+def _bin_perm_table(m, k):
+    """Exact uniform lookup table of all C(m, k) binary strings of length m with k ones."""
+    c = math.comb(m, k)
+    tab = np.zeros((c, m), dtype=np.int8)
+    for r, cols in enumerate(itertools.combinations(range(m), k)):
+        tab[r, list(cols)] = 1
+    return tab
+
+
+def perm_switches(S, g, adj, B, rng, batch=500):
+    """Exact uniform within-stratum permutation over active non-monochrome strata only."""
+    G = int(g.max()) + 1
+    sz = np.bincount(g, minlength=G)
+    sm = np.bincount(g, weights=S, minlength=G)
+    act_g = (sz >= 2) & (sm > 0) & (sm < sz)
+    act = act_g[g]
+    if not act.any():
+        return np.full(B, switches(S, adj), dtype=np.int64)
+    act_idx = np.flatnonzero(act)
+    act_sorted = act_idx[np.argsort(g[act_idx], kind="stable")]
+    _, starts, counts = np.unique(g[act_sorted], return_index=True, return_counts=True)
+    by_mk = {}
+    for st, m in zip(starts, counts):
+        k = int(S[act_sorted[st:st + m]].sum())
+        by_mk.setdefault((int(m), k), []).append(st)
+    tables, large = [], []
+    for (m, k), st_list in by_mk.items():
+        st_arr = np.array(st_list)
+        pos_m = act_sorted[st_arr[:, None] + np.arange(m)[None, :]]
+        if m <= 14:
+            tab = _bin_perm_table(m, k)
+            tables.append((m, len(st_list), len(tab), tab, pos_m.ravel()))
+        else:
+            large.append((m, len(st_list), pos_m.ravel(), S[pos_m]))
+    pair_act = adj & (act[:-1] | act[1:])
+    p_idx = np.flatnonzero(pair_act)
+    const_sw = int(((S[1:] != S[:-1]) & adj & (~pair_act)).sum())
     out = np.empty(B, np.int64)
     for s in range(0, B, batch):
         b = min(batch, B - s)
-        idx = np.argsort(gf + rng.random((b, N)), axis=1)
-        newS = np.empty((b, N), np.int8)
-        newS[:, base] = S[idx]
-        out[s:s + b] = ((newS[:, 1:] != newS[:, :-1]) & adj).sum(axis=1)
+        newS = np.tile(S, (b, 1))
+        for m, Gmk, c, tab, flat_pos in tables:
+            picks = rng.integers(0, c, size=(b, Gmk))
+            newS[:, flat_pos] = tab[picks].reshape(b, Gmk * m)
+        for m, Gmk, flat_pos, S_m in large:
+            newS[:, flat_pos] = rng.permuted(np.broadcast_to(S_m, (b, Gmk, m)), axis=2).reshape(b, Gmk * m)
+        out[s:s + b] = (newS[:, p_idx + 1] != newS[:, p_idx]).sum(axis=1) + const_sw
     return out
 
 
@@ -100,10 +139,8 @@ def expected_switch_pairs(S, g, adj):
 def boot_weights(n_units, B, rng):
     """地图 bootstrap：返回 (B, n_units) 计数矩阵。"""
     idx = rng.integers(0, n_units, size=(B, n_units))
-    W = np.zeros((B, n_units), np.int32)
-    for i in range(B):
-        W[i] = np.bincount(idx[i], minlength=n_units)
-    return W
+    off = (np.arange(B, dtype=np.int64)[:, None] * n_units + idx).ravel()
+    return np.bincount(off, minlength=B * n_units).reshape(B, n_units).astype(np.int32)
 
 
 def pvals_from_null(z_obs, z_null):
@@ -349,12 +386,13 @@ def main(skip_sim=False):
     tail = np.abs(z_s) >= abs(prim["Z"])
     ax.hist(z_s[tail], bins=np.histogram_bin_edges(z_s, 60), color="#EDA9B7", label="as or more extreme")
     ax.axvline(prim["Z"], color=C["A"], lw=2.5, label=f"Observed Z = {prim['Z']:.2f}")
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.32)
     ax.set_xlabel("Pooled runs statistic Z  (Z < 0: fewer switches)")
     ax.set_ylabel("permutations")
-    ax.set_title(f"RQ2  p = {prim['p_perm_strat']:.3f} (raw), Holm-adjusted ≈ {min(1, 3 * prim['p_perm_strat']):.2f}",
+    ax.set_title(f"RQ2: p = {prim['p_perm_strat']:.3f} (raw), Holm-adjusted ≈ {min(1, 3 * prim['p_perm_strat']):.2f}",
                  fontsize=15)
-    ax.legend(fontsize=11, frameon=False)
-    fig.tight_layout(); save(fig, OUT / "fig_a_strat_null.png")
+    ax.legend(fontsize=11, frameon=False, loc="upper right")
+    fig.tight_layout(); save(fig, OUT / "fig_a_strat_null.png", pad_inches=0.14)
     # (b) 分层 vs 不分层
     fig, ax = plt.subplots(figsize=W169_HALF)
     lo = min(z_s.min(), z_u.min(), prim["Z"]) - .5; hi = max(z_s.max(), z_u.max(), prim["Z"]) + .5
@@ -363,9 +401,10 @@ def main(skip_sim=False):
     ax.hist(z_s, bins=bins, alpha=.6, color=C["B"], label=f"within economy state (p = {prim['p_perm_strat']:.3f})")
     ax.axvline(prim["Z"], color=C["A"], lw=2.5, label=f"Observed Z = {prim['Z']:.2f}")
     ax.axvline(0, color=C["ink"], ls=":", lw=1)
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.32)
     ax.set_xlabel("Pooled runs statistic Z"); ax.set_ylabel("permutations")
     ax.set_title("Permutation nulls with and without economy strata", fontsize=15)
-    ax.legend(fontsize=11, frameon=False); fig.tight_layout(); save(fig, OUT / "fig_b_strat_vs_unstrat.png")
+    ax.legend(fontsize=11, frameon=False, loc="upper right"); fig.tight_layout(); save(fig, OUT / "fig_b_strat_vs_unstrat.png", pad_inches=0.14)
     # (c) lose-shift：蓝/橙配色；n < 30 的格子淡化
     fig, ax = plt.subplots(figsize=W169)
     x = np.arange(len(tab)); w = .38
@@ -386,13 +425,15 @@ def main(skip_sim=False):
             "S_lag1=1, econ2=0": "prev. B-heavy\nCT not full buy", "S_lag1=1, econ2=1": "prev. B-heavy\nCT full buy"}
     ax.set_xticks(x, [lab_.get(s_, s_) for s_ in tab.stratum])
     ax.set_ylabel("P(switch setup) (%)")
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.18)
     perm = json.load(open(OUT / "rq2b_permutation.json", encoding="utf-8"))
-    ax.set_title(f"RQ2b  Lose-shift: +{perm['delta_minus_perm_mean_pp']:.2f} pp after bias correction "
-                 f"(permutation p = {perm['p_two_sided']:.2f})", fontsize=16)
+    ax.set_title(f"RQ2b: Lose-shift — +{perm['delta_minus_perm_mean_pp']:.2f} pp after bias correction "
+                 f"(permutation p = {perm['p_two_sided']:.2f})", fontsize=16, pad=28)
     from matplotlib.patches import Patch
     ax.legend(handles=[Patch(color=C["T"], label="after a CT loss"), Patch(color=C["B"], label="after a CT win"),
-                       Patch(color=C["grey"], alpha=0.3, label="faded: fewer than 30 rounds")], frameon=False)
-    fig.tight_layout(); save(fig, OUT / "fig_c_loseshift.png")
+                       Patch(color=C["grey"], alpha=0.3, label="faded: fewer than 30 rounds")],
+              loc="lower center", bbox_to_anchor=(0.5, 1.005), ncol=3, frameon=False, fontsize=12)
+    fig.tight_layout(); save(fig, OUT / "fig_c_loseshift.png", pad_inches=0.14)
     # (d) 稳健性森林图
     fig, ax = plt.subplots(figsize=W169)
     y = np.arange(len(rob))[::-1]
@@ -405,9 +446,12 @@ def main(skip_sim=False):
                     color=C["mute"])
     ax.axvline(0, color=C["ink"], ls=":")
     ax.set_yticks(y, [ROB_EN.get(l_, l_) for l_ in rob.label])
+    ax.set_ylim(-0.6, len(rob) - 0.25)
     ax.set_xlabel("Excess switch rate vs. within-economy null (pp, 95% map bootstrap)")
-    ax.set_title("RQ2  The weak 'sticking' signal is fragile (red: p < 0.05)", fontsize=17)
-    fig.tight_layout(); save(fig, OUT / "fig_d_robustness.png")
+    ax.set_title("Points & 95% CIs: map-cluster bootstrap; red highlight & p-values: within-economy permutation test",
+                 fontsize=12, fontweight="normal", color=C["mute"], pad=10)
+    fig.suptitle("RQ2: The weak 'sticking' signal is fragile (red: p < 0.05)", fontsize=17, fontweight="bold")
+    fig.tight_layout(); save(fig, OUT / "fig_d_robustness.png", pad_inches=0.14)
 
     if not skip_sim:
         print("calibration:", calibration(df))

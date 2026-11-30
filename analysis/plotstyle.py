@@ -36,13 +36,40 @@ def apply(base=15):
         "xtick.labelsize": base, "ytick.labelsize": base, "legend.fontsize": base - 1,
         "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": C["mute"],
         "axes.grid": False, "figure.dpi": 100, "savefig.dpi": 150, "savefig.bbox": "tight",
+        "savefig.pad_inches": 0.14,
         "axes.prop_cycle": matplotlib.cycler(color=[C["B"], C["A"], C["T"], C["ok"], C["grey"]]),
     })
 
 
-def save(fig, path):
-    fig.savefig(path, facecolor="white")
+def save(fig, path, pad_inches=0.14):
+    fig.savefig(path, facecolor="white", bbox_inches="tight", pad_inches=pad_inches)
     plt.close(fig)
+
+
+TEAM_NAMES = {
+    "virtus-pro": "Virtus.pro", "natus-vincere": "NAVI", "the-mongolz": "The MongolZ",
+    "bc-game": "BC.Game", "spirit": "Spirit", "g2": "G2", "vitality": "Vitality",
+    "mouz": "MOUZ", "faze": "FaZe", "furia": "FURIA", "falcons": "Falcons",
+    "eternal-fire": "Eternal Fire", "ninjas-in-pyjamas": "NIP", "3dmax": "3DMAX",
+    "big": "BIG", "saw": "SAW", "og": "OG", "m80": "M80", "b8": "B8", "9z": "9z",
+    "gaimin-gladiators": "Gaimin Gladiators", "imperial": "Imperial", "parivision": "PARIVISION",
+    "lynn-vision": "Lynn Vision", "hotu": "HOTU", "flyquest": "FlyQuest", "liquid": "Liquid",
+    "nemiga": "Nemiga", "aurora": "Aurora", "heroic": "HEROIC", "fut": "FUT",
+    "astralis": "Astralis", "betboom": "BetBoom", "pain": "paiN", "wildcard": "Wildcard",
+    "nrg": "NRG", "legacy": "Legacy", "complexity": "Complexity", "passion-ua": "Passion UA",
+    "gamerlegion": "GamerLegion", "monte": "Monte", "magic": "Magic",
+    "ence": "ENCE", "mibr": "MIBR", "cloud9": "Cloud9", "1win": "1win", "9-pandas": "9 Pandas",
+    "imperial-fe": "Imperial fe", "red-canids": "RED Canids", "100-thieves": "100 Thieves",
+    "k27": "K27", "jijiehao": "JiJieHao", "fnatic": "Fnatic", "the-huns": "The Huns",
+}
+
+
+def pretty_team(slug):
+    """Format ct_slug for clean axis display without modifying data.py."""
+    s = str(slug)
+    if s in TEAM_NAMES:
+        return TEAM_NAMES[s]
+    return " ".join(w.upper() if len(w) <= 3 and w.isalpha() else w.capitalize() for w in s.split("-"))
 
 
 apply()

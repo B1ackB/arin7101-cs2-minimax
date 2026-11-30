@@ -296,13 +296,22 @@ def main():
                              sub[f"{metric}_hi95"].values * 100 - est])
             ax.errorbar(np.arange(3) + off, est, yerr=err, fmt="o", capsize=5, color=col, label=lab, ms=8, lw=2)
         ax.axhline(0, color=C["ink"], lw=1)
+        lo_y, hi_y = ax.get_ylim()
+        span_y = hi_y - lo_y
+        ax.set_ylim(lo_y - 0.18 * span_y, hi_y + 0.12 * span_y)
         ax.set_xticks(range(3), xl, fontsize=13)
         ax.set_ylabel(f"{'Log-loss' if metric == 'LLS' else 'Brier'} skill (%), 95% map bootstrap")
         ax.set_title("Log-loss skill" if metric == "LLS" else "Brier skill", fontsize=16)
-    axes[0].legend(fontsize=11, frameon=False, loc="lower left")
-    fig.suptitle("RQ3  Allowed information predicts setups; recent history adds almost nothing",
+    axes[0].annotate("0.0 (by design:\nunseen teams)", xy=(0.0, 0.02), xytext=(0.10, 0.24),
+                     fontsize=10.5, color=C["T"], fontweight="bold", ha="left", va="bottom",
+                     arrowprops=dict(arrowstyle="->", color=C["T"], lw=1.2, shrinkA=2, shrinkB=4))
+    axes[1].annotate("0.0 (by design:\nunseen teams)", xy=(0.0, 0.02), xytext=(0.10, 0.30),
+                     fontsize=10.5, color=C["T"], fontweight="bold", ha="left", va="bottom",
+                     arrowprops=dict(arrowstyle="->", color=C["T"], lw=1.2, shrinkA=2, shrinkB=4))
+    axes[0].legend(fontsize=11, frameon=False, loc="lower right")
+    fig.suptitle("RQ3: Allowed information predicts setups; recent history adds almost nothing",
                  fontsize=17, fontweight="bold", x=0.01, ha="left")
-    fig.tight_layout(); save(fig, OUT / "skill_scores.png")
+    fig.tight_layout(); save(fig, OUT / "skill_scores.png", pad_inches=0.14)
 
     y = df.S_10.values
     fig, ax = plt.subplots(figsize=(8, 7.5))
@@ -310,10 +319,10 @@ def main():
         e, g = ece(y, P[m])
         ax.plot(g.p, g.y, "o-", color=col, label=f"{m} (ECE = {e:.3f})", lw=2)
     ax.plot([0, 1], [0, 1], "--", color=C["ink"], lw=1)
-    ax.set_xlim(0.15, 0.75); ax.set_ylim(0.15, 0.75)
+    ax.set_xlim(0.20, 0.65); ax.set_ylim(0.20, 0.65)
     ax.set_xlabel("Mean predicted P(B-heavy)"); ax.set_ylabel("Observed B-heavy share")
     ax.set_title("Reliability (10 equal-frequency bins, out-of-fold)", fontsize=15)
-    ax.legend(frameon=False); fig.tight_layout(); save(fig, OUT / "reliability.png")
+    ax.legend(frameon=False); fig.tight_layout(); save(fig, OUT / "reliability.png", pad_inches=0.14)
 
     # ------------------------------------------------ RQ3b (gate)
     h3 = c_main.set_index("comparison").loc["M3 vs M2"]

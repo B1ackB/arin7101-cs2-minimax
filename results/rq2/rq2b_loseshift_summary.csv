@@ -12,7 +12,7 @@ crude_diff_pp,1.147821898397261
 hetero_econ2eq1_pp,10.755290418374186
 hetero_lo,6.767874299087878
 hetero_hi,14.5907913633779
-hetero_p_wald_boot,6.955837844271752e-08
+hetero_p_wald_boot,6.955837844271753e-08
 p_wald_boot_RETRACTED,0.07374754001291713
 z_RETRACTED,1.78817647783178
 note,bootstrap 区间与 Wald p 未通过 E2 校准（零假设下误报 0.215），仅作描述；推断见 p_perm

@@ -1,0 +1,11 @@
+map_name,legal_maps,non_pistol_rounds,topology,candidate_threshold,B_share,kappa_10v15,included,reason
+de_dust2,763,14851,horizontal,2.0,0.4139115211096896,0.6211625714291272,True,"Frozen primary map; legal_maps>=400, horizontal, kappa>=0.60"
+de_mirage,870,17188,horizontal,2.0,0.7625087270188503,0.7822911076910506,True,"Included; legal_maps>=400, horizontal, kappa>=0.60"
+de_inferno,763,15040,horizontal,3.0,0.40678191489361704,0.7991596189166534,True,"Included; legal_maps>=400, horizontal, kappa>=0.60"
+de_ancient,754,14980,horizontal,3.0,0.31835781041388517,0.7247103141103064,True,"Included; legal_maps>=400, horizontal, kappa>=0.60"
+de_anubis,465,9110,horizontal,3.0,0.312403951701427,0.793009957017314,True,"Included; legal_maps>=400, horizontal, kappa>=0.60"
+de_nuke,787,15350,vertical,3.0,0.43022801302931596,0.39531078055838603,False,Excluded: vertical two-level topology; BombsiteB has 0% CT at t=10 and candidate B-approach kappa_10v15 < 0.45
+de_overpass,296,5798,horizontal,,,,False,Excluded: legal_maps=296 < 400 (rotated out of active pool)
+de_vertigo,172,3548,vertical,,,,False,Excluded: legal_maps=172 < 400 and vertical two-level topology
+de_train,153,2987,horizontal,,,,False,Excluded: legal_maps=153 < 400 (late pool re-entry; insufficient sample)
+de_cache,69,1308,horizontal,,,,False,Excluded: legal_maps=69 < 400 (outside active S-tier pool)

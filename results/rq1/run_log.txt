@@ -1,8 +1,8 @@
 main sample: n=14851, maps=763, teams=69, halves=1524; S_10=1 share=0.4139; CT win=0.4957
 
 === Sanity checks (simulated) ===
-one-way: own SE [0.09322 0.03147 0.03264] vs statsmodels [0.09322 0.03147 0.03264]; max|diff|=2.64e-16
-two-way: own SE [0.22748 0.0565  0.04558] vs statsmodels [0.22748 0.0565  0.04558]; max|diff|=4.72e-16  (statsmodels also applies per-dimension G/(G-1) corrections)
+one-way: own SE [0.09322 0.03147 0.03264] vs statsmodels [0.09322 0.03147 0.03264]; max|diff|=8.33e-17
+two-way: own SE [0.22748 0.0565  0.04558] vs statsmodels [0.22748 0.0565  0.04558]; max|diff|=2.22e-16  (statsmodels also applies per-dimension G/(G-1) corrections)
 within vs dummy-LSDV beta: 0.542156 vs 0.542156
 null rejection (G_team=25, halves nested, 500 reps): WCR(B=199) 0.048; analytic team-cluster t 0.058  (MC SE ≈ 0.010)
 
@@ -71,4 +71,4 @@ E5：队伍身份 = slug×年份（聚类）                         β=  0.12pp
 leave-one-team-out ...
 LOO β range: -0.11 – 0.39 pp; max p=0.984
 
-done in 6.7s
+done in 14.3s

@@ -18,5 +18,72 @@
     "t_B_planted": 0.43561779650514315,
     "ct_win_planted": 0.21055892923534514
   },
-  "note": "minimax 比例由下包回合的 2×2 矩阵闭式求解，仅作描述；受下包选择偏差影响。"
+  "allround_t15": {
+    "n_allround": 14842,
+    "coverage": 0.9993939802033533,
+    "validation_on_planted": {
+      "n_val": 8069,
+      "auc_wB_T15_vs_plant_site": 0.7278197898335197,
+      "point_biserial_r": 0.3991007323981998,
+      "point_biserial_p": 2.6646240522097347e-306
+    },
+    "median_split": {
+      "threshold_wB_T15": 0.5664582488454954,
+      "matrix_ct_win_raw": [
+        [
+          0.4821,
+          0.4745
+        ],
+        [
+          0.5291,
+          0.5115
+        ]
+      ],
+      "matrix_ct_win_fe_adjusted": [
+        [
+          0.5032,
+          0.4872
+        ],
+        [
+          0.506,
+          0.4868
+        ]
+      ],
+      "minimax_raw": null,
+      "minimax_fe_adjusted": null,
+      "obs_t_B_lean_given_A": 0.5029891929179121,
+      "obs_t_B_lean_given_B": 0.4957682291666667,
+      "obs_t_B_lean_overall": 0.5,
+      "ct_win_allround": 0.49568791268023177
+    },
+    "plant_share_matched_split": {
+      "threshold_wB_T15": 0.5732998637509253,
+      "matrix_ct_win_raw": [
+        [
+          0.4771,
+          0.4798
+        ],
+        [
+          0.5195,
+          0.5214
+        ]
+      ],
+      "matrix_ct_win_fe_adjusted": [
+        [
+          0.501,
+          0.4875
+        ],
+        [
+          0.4996,
+          0.4924
+        ]
+      ],
+      "minimax_raw": null,
+      "minimax_fe_adjusted": null,
+      "obs_t_B_lean_given_A": 0.43469763163945735,
+      "obs_t_B_lean_given_B": 0.43701171875,
+      "obs_t_B_lean_overall": 0.4356555720253335
+    }
+  },
+  "note": "Planted-only matrix suffers from bomb-plant collider bias; all-round t=15s T-intent removes plant selection."
 }

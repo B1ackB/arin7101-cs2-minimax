@@ -32,5 +32,29 @@
     ],
     "threshold": 3,
     "note": "B 包点 + 香蕉道 + 废墟（不含 CT 出生点）存活 CT ≥ 3：2B 与 3B（堆 B）之争"
+  },
+  "de_ancient": {
+    "b_places": [
+      "Alley",
+      "BombsiteB",
+      "Ramp",
+      "Ruins",
+      "SideEntrance"
+    ],
+    "threshold": 3,
+    "note": "B 区（B 包点、Alley、废墟、SideEntrance/Cave、Ramp，X > +425）存活 CT ≥ 3：2B 与 3B 之争"
+  },
+  "de_anubis": {
+    "b_places": [
+      "Alley",
+      "BackofB",
+      "BombsiteB",
+      "Bricks",
+      "Connector",
+      "OutsideLong",
+      "Ruins"
+    ],
+    "threshold": 3,
+    "note": "B 区（B 包点、BackofB、Connector/E-box、Bricks、Alley、废墟、OutsideLong，X ≤ -685）存活 CT ≥ 3"
   }
 }

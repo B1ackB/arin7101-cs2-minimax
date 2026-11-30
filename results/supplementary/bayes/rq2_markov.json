@@ -1,31 +1,45 @@
 {
   "n_transitions": 13191,
   "n_seq": 1617,
-  "secs": 75.6,
-  "beta_mean": 0.07228739559650421,
+  "secs": 174.4,
+  "beta_mean": 0.07252726703882217,
   "beta_cri95": [
-    -0.0085,
-    0.1511
+    -0.0088,
+    0.1525
   ],
-  "beta_vi_observed": 0.07885904610157013,
-  "null_beta_vi_mean": 0.00609486365574412,
-  "null_beta_vi_sd": 0.04346399779441526,
+  "beta_vi_observed": 0.07885907590389252,
+  "null_beta_vi_mean": 0.006094876950373873,
+  "null_beta_vi_sd": 0.04401766779991441,
+  "null_beta_vi_se": 0.006959804376819117,
+  "beta_vi_adj": 0.07276419895351864,
+  "beta_vi_adj_ci95": [
+    0.0591,
+    0.0864
+  ],
   "n_null": 40,
-  "beta_adj_mean": 0.06619253951380372,
+  "beta_adj_mean": 0.06643863251802458,
   "beta_adj_cri95": [
-    -0.0145,
-    0.1451
+    -0.0163,
+    0.1473
   ],
-  "P_beta_adj_gt_0": 0.9485,
-  "keep_prob_pp_mean": 1.6820590496063232,
+  "P_beta_adj_gt_0": 0.9465,
+  "keep_prob_pp_mean": 1.6875393390655518,
   "keep_prob_pp_cri95": [
-    -0.195,
-    3.529
+    -0.203,
+    3.561
   ],
-  "max_rhat": 1.0002434253692627,
-  "min_ess": 1474.3558077202567,
+  "max_rhat": 1.0011001825332642,
+  "min_ess": 1503.9664650721922,
   "divergences": 0,
-  "gamma_econ2_mean": 0.2545773386955261,
-  "lambda_first_mean": 0.14064840972423553,
-  "tau_seq_mean": 0.4188956916332245
+  "gamma_econ2_mean": 0.25430601835250854,
+  "lambda_first_mean": 0.14065781235694885,
+  "tau_seq_mean": 0.41914308071136475,
+  "estimator_alignment_note": "beta_vi_adj = beta_vi_observed - null_beta_vi_mean compares VI-to-VI on the exact same AutoNormal estimator (eliminating the VI-vs-NUTS discrepancy), while beta_adj propagates null_beta_vi_se = null_sd / sqrt(n_null) into beta_adj_cri95.",
+  "laplace_vs_nuts_rq1_variance": {
+    "nuts_sigma_team": 0.0295,
+    "nuts_tau_half": 0.0251,
+    "laplace_sigma_team": 1.3902,
+    "laplace_tau_half": 5.9843,
+    "note": "Laplace approximates near-zero log-scale variance components poorly (heavy exp right tail), while NUTS & Laplace agree closely on AME Δ."
+  }
 }
