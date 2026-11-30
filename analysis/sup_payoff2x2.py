@@ -450,7 +450,7 @@ def main():
 
 
 def figure(mat_pl, mat_med, pl, ar, bellman_df):
-    fig, axes = plt.subplots(1, 3, figsize=(14.0, 4.8), gridspec_kw={"width_ratios": [1.0, 0.96, 1.04], "wspace": 0.56})
+    fig, axes = plt.subplots(1, 3, figsize=(14.4, 5.2), gridspec_kw={"width_ratios": [1.0, 0.98, 1.05], "wspace": 0.56})
 
     # (a) Planted-Only vs All-Round 2x2 CT Win Rates with 95% Wilson CI error bars
     ax = axes[0]
@@ -466,14 +466,14 @@ def figure(mat_pl, mat_med, pl, ar, bellman_df):
         sub_ar = mat_med[mat_med.S == ("B-heavy" if s else "A-heavy")].reset_index(drop=True)
         y_ar = 100 * sub_ar.ct_win.to_numpy()
         err_ar = np.vstack([100 * (sub_ar.ct_win - sub_ar.ct_win_lo), 100 * (sub_ar.ct_win_hi - sub_ar.ct_win)])
-        ax.errorbar(x + off, y_ar, yerr=err_ar, fmt="o", color=col, capsize=3.5, ms=6.5, lw=2,
+        ax.errorbar(x + off, y_ar, yerr=err_ar, fmt="o", color=col, capsize=3.5, ms=7, lw=2.2,
                     label=f"{lab} (all rounds)")
 
-    ax.set_xticks(x, ["T: A-plant / A-lean", "T: B-plant / B-lean"], fontsize=11)
-    ax.set_ylabel("CT win rate (%)", fontsize=12)
+    ax.set_xticks(x, ["T: A-plant / A-lean", "T: B-plant / B-lean"], fontsize=11.5)
+    ax.set_ylabel("CT win rate (%)", fontsize=13)
     ax.set_ylim(10, 63)
-    ax.set_title("(a) 2×2 payoffs: planted vs. all rounds", fontsize=13.5)
-    ax.legend(fontsize=8.5, frameon=False, loc="center right", ncol=1)
+    ax.set_title("(a) 2×2 payoffs: planted vs. all rounds", fontsize=14)
+    ax.legend(fontsize=9.5, frameon=False, loc="center right", ncol=1)
 
     # (b) T direction share (Planted B-plant vs All-round 15s B-lean) with 95% Wilson CI
     ax = axes[1]
@@ -502,15 +502,15 @@ def figure(mat_pl, mat_med, pl, ar, bellman_df):
                 label="All-round 15 s B-lean (unconditional)")
     for rect, err_hi in zip(b1, pl_errs[1]):
         ax.text(rect.get_x() + rect.get_width() / 2, rect.get_height() + err_hi + 1.2,
-                f"{rect.get_height():.1f}%", ha="center", va="bottom", fontsize=10.5, fontweight="bold")
+                f"{rect.get_height():.1f}%", ha="center", va="bottom", fontsize=11, fontweight="bold")
     for rect, err_hi in zip(b2, ar_errs[1]):
         ax.text(rect.get_x() + rect.get_width() / 2, rect.get_height() + err_hi + 1.2,
-                f"{rect.get_height():.1f}%", ha="center", va="bottom", fontsize=10.5, fontweight="bold")
-    ax.set_xticks(x, ["vs. CT A-heavy", "vs. CT B-heavy"], fontsize=11)
-    ax.set_ylabel("T B-direction share (%)", fontsize=12)
+                f"{rect.get_height():.1f}%", ha="center", va="bottom", fontsize=11, fontweight="bold")
+    ax.set_xticks(x, ["vs. CT A-heavy", "vs. CT B-heavy"], fontsize=11.5)
+    ax.set_ylabel("T B-direction share (%)", fontsize=13)
     ax.set_ylim(0, 68)
-    ax.set_title("(b) T site choice: collider vs. 15 s intent", fontsize=13.5)
-    ax.legend(fontsize=8.8, frameon=False, loc="upper right")
+    ax.set_title("(b) T site choice: collider vs. 15 s intent", fontsize=14)
+    ax.legend(fontsize=9.5, frameon=False, loc="upper right")
 
     # (c) Static Y_t vs Dynamic Bellman Continuation Payoff U_t Equal-Payoff comparison
     ax = axes[2]
@@ -529,22 +529,40 @@ def figure(mat_pl, mat_med, pl, ar, bellman_df):
     ax.axvspan(-5, 5, color=C["band"], label="±5 pp TOST band")
     ax.axvline(0, color=C["ink"], lw=0.8, ls=":")
     ax.errorbar(sub_b.beta_pp, y, xerr=[sub_b.beta_pp - sub_b.ci95_lo, sub_b.ci95_hi - sub_b.beta_pp],
-                fmt="none", ecolor=C["mute"], capsize=4, lw=2)
+                fmt="none", ecolor=C["mute"], capsize=4, lw=2.2)
     cols_b = [C["ink"] if m == "Y_t" else C["B"] for m in sub_b.metric]
-    ax.scatter(sub_b.beta_pp, y, c=cols_b, s=65, zorder=3)
+    ax.scatter(sub_b.beta_pp, y, c=cols_b, s=75, zorder=3)
     for yi, rw in zip(y, sub_b.itertuples()):
-        ax.annotate(f"TOST p={rw.tost5_p:.1e}", (rw.beta_pp, yi), xytext=(0, 8), textcoords="offset points",
-                    ha="center", fontsize=8.8, color=C["mute"])
-    ax.set_yticks(y, [labels_b[m] for m in sub_b.metric], fontsize=10.5)
+        ax.annotate(f"TOST p={rw.tost5_p:.1e}", (rw.beta_pp, yi), xytext=(0, 9), textcoords="offset points",
+                    ha="center", fontsize=9.8, color=C["ink"], zorder=5,
+                    bbox=dict(facecolor=C["band"], edgecolor="none", alpha=0.92, pad=0.8))
+    ax.set_yticks(y, [labels_b[m] for m in sub_b.metric], fontsize=11.5)
     ax.set_xlim(-6, 6)
-    ax.set_ylim(-0.6, len(sub_b) - 0.25)
-    ax.set_xlabel("B-heavy − A-heavy payoff gap (pp)", fontsize=12)
-    ax.set_title("(c) Static vs. dynamic Bellman payoff", fontsize=13.5)
+    ax.set_ylim(-0.6, len(sub_b) - 0.2)
+    ax.set_xlabel("B-heavy − A-heavy payoff gap (pp)", fontsize=13)
+    ax.set_title("(c) Static vs. dynamic Bellman payoff", fontsize=14)
 
     fig.suptitle("All-round 2×2 game & MR12 dynamic Bellman continuation confirm equal payoffs",
-                 fontsize=15.5, fontweight="bold", x=0.01, ha="left", y=1.01)
+                 fontsize=16, fontweight="bold", x=0.01, ha="left", y=1.01)
     save(fig, OUT / "fig_payoff2x2.png")
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--plot-only", action="store_true", help="Regenerate fig_payoff2x2.png from saved CSVs")
+    args = ap.parse_args()
+    if args.plot_only:
+        d = load_main()
+        pl = d[d.plant_site.isin(["A", "B"])].copy()
+        pl["siteB"] = (pl.plant_site == "B").astype(int)
+        d["wB_T15"] = load_t_intent_15s(d)
+        ar = d[d.wB_T15.notna()].copy()
+        ar["A_T_med"] = (ar.wB_T15 >= float(ar.wB_T15.median())).astype(int)
+        mat_pl = pd.read_csv(OUT / "matrix.csv")
+        mat_all = pd.read_csv(OUT / "allround_matrix.csv")
+        mat_med = mat_all[mat_all.split == "median"].copy()
+        bellman_df = pd.read_csv(OUT / "bellman_rq1.csv")
+        figure(mat_pl, mat_med, pl, ar, bellman_df)
+    else:
+        main()

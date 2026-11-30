@@ -296,12 +296,13 @@ def run_rq0(df):
         a.axvline(df.S_10.mean(), color=C["ink"], ls="--", lw=1.2)
         a.errorbar(part.share_B, yy, xerr=[part.share_B - part.wilson_lo, part.wilson_hi - part.share_B],
                    fmt="o", color=C["B"], ecolor="#9DB7D5", capsize=2, ms=5)
-        a.set_yticks(yy, [f"{pretty_team(s)}  ({n})" for s, n in zip(part.ct_slug, part.n_ct_rounds)], fontsize=11)
+        a.set_yticks(yy, [f"{pretty_team(s)}  ({n})" for s, n in zip(part.ct_slug, part.n_ct_rounds)], fontsize=11.5)
         a.set_ylim(-0.8, half_n + 0.55)
         a.set_xlim(0, 0.85)
         a.set_xlabel("Share of B-heavy rounds (Wilson 95% CI)")
     axs[0].text(df.S_10.mean() + 0.015, half_n - 0.1, f"all teams {df.S_10.mean():.0%}",
-                fontsize=11, color=C["ink"], va="center")
+                fontsize=12, color=C["ink"], va="center",
+                bbox=dict(facecolor="white", edgecolor="none", alpha=0.9, pad=1.0))
     fig.suptitle(f"RQ0: Team styles differ — B-heavy share by CT team ({len(t50d)} teams with ≥ 50 CT rounds)",
                  fontsize=17, fontweight="bold", x=0.01, ha="left")
     fig.tight_layout()

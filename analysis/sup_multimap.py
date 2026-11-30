@@ -214,77 +214,88 @@ def _fmt_p(p, digits=3):
 
 
 def figure(T):
-    fig, ax = plt.subplots(1, 3, figsize=(14, 5.2))
+    fig, ax = plt.subplots(1, 3, figsize=(14.4, 5.6))
     y = np.arange(len(T))[::-1]
 
     # RQ1: Equal payoffs
     ax[0].axvspan(-5, 5, color=C["band"], label="SESOI ±5 pp")
     ax[0].errorbar(T.H1_beta_pp, y, xerr=[T.H1_beta_pp - T.H1_ci_lo, T.H1_ci_hi - T.H1_beta_pp],
-                   fmt="none", ecolor=C["mute"], capsize=4, lw=1.8)
+                   fmt="none", ecolor=C["mute"], capsize=4, lw=2.0)
     cols_rq1 = [C["ink"] if m == "Dust2" else C["B"] for m in T["map"]]
-    ax[0].scatter(T.H1_beta_pp, y, c=cols_rq1, s=75, zorder=3)
-    ax[0].scatter([], [], c=C["ink"], s=60, label="Dust2 (primary)")
-    ax[0].scatter([], [], c=C["B"], s=60, label="Replication")
+    ax[0].scatter(T.H1_beta_pp, y, c=cols_rq1, s=85, zorder=3)
+    ax[0].scatter([], [], c=C["ink"], s=65, label="Dust2 (primary)")
+    ax[0].scatter([], [], c=C["B"], s=65, label="Replication")
     for yi, (x, p_h) in zip(y, zip(T.H1_beta_pp, T.H1_p_holm)):
-        ax[0].annotate(f"{x:+.2f} pp (p_H{_fmt_p(p_h, 2)})", (x, yi), xytext=(0, 10), textcoords="offset points",
-                       ha="center", fontsize=9.5, color=C["mute"])
+        ax[0].annotate(f"{x:+.2f} pp (p_H{_fmt_p(p_h, 2)})", (x, yi), xytext=(0, 11), textcoords="offset points",
+                       ha="center", fontsize=10.5, color=C["ink"], zorder=4,
+                       bbox=dict(facecolor=C["band"], edgecolor="none", alpha=0.9, pad=0.8))
     ax[0].axvline(0, color=C["ink"], lw=0.9, ls=":")
     ax[0].set_xlim(-6.2, 6.6)
     ax[0].set_xticks([-5, -2.5, 0, 2.5, 5])
-    ax[0].set_title("RQ1 Equal payoffs", fontsize=14, pad=8)
-    ax[0].set_xlabel("Win-rate gap (pp)\nB-heavy − A-heavy", fontsize=11.5)
-    ax[0].legend(loc="lower right", fontsize=9, frameon=True, facecolor="white", edgecolor="none")
+    ax[0].set_title("RQ1 Equal payoffs", fontsize=15, pad=8)
+    ax[0].set_xlabel("Win-rate gap (pp)\nB-heavy − A-heavy", fontsize=12.5)
+    ax[0].legend(loc="lower right", fontsize=10, frameon=True, facecolor="white", edgecolor="none")
 
     # RQ2: Serial independence (symmetric x-axis, Holm-centered significance color)
     ax[1].errorbar(T.H2_effect_pp, y, xerr=[T.H2_effect_pp - T.H2_effect_lo, T.H2_effect_hi - T.H2_effect_pp],
-                   fmt="none", ecolor=C["mute"], capsize=4, lw=1.8)
+                   fmt="none", ecolor=C["mute"], capsize=4, lw=2.0)
     sig2 = T.H2_holm_centered < 0.05
-    ax[1].scatter(T.H2_effect_pp, y, c=[C["A"] if s else C["grey"] for s in sig2], s=75, zorder=3)
-    ax[1].scatter([], [], c=C["A"], s=60, label="p_H < 0.05")
-    ax[1].scatter([], [], c=C["grey"], s=60, label="n.s.")
+    ax[1].scatter(T.H2_effect_pp, y, c=[C["A"] if s else C["grey"] for s in sig2], s=85, zorder=3)
+    ax[1].scatter([], [], c=C["A"], s=65, label="p_H < 0.05")
+    ax[1].scatter([], [], c=C["grey"], s=65, label="n.s.")
     for yi, (x, z, pc, phc) in zip(y, zip(T.H2_effect_pp, T.H2_Z, T.H2_p_centered, T.H2_holm_centered)):
         ha = "left" if x < -1.1 else "center"
-        x_txt = max(x, -2.0) if ha == "left" else (-1.15 if yi == 0 else x)
-        ax[1].annotate(f"Z={z:.2f}, p_c{_fmt_p(pc)}, p_H{_fmt_p(phc)}", (x_txt, yi),
-                       xytext=(0, 10), textcoords="offset points", ha=ha, fontsize=9, color=C["mute"])
+        x_txt = max(x, -2.05) if ha == "left" else (-0.85 if yi == 0 else x)
+        ax[1].annotate(f"Z={z:.2f}, p_H{_fmt_p(phc)}", (x_txt, yi),
+                       xytext=(0, 11), textcoords="offset points", ha=ha, fontsize=10.5, color=C["ink"], zorder=4,
+                       bbox=dict(facecolor="white", edgecolor="none", alpha=0.9, pad=0.8))
     ax[1].axvline(0, color=C["ink"], lw=0.9, ls=":")
-    ax[1].set_xlim(-2.25, 2.25)
+    ax[1].set_xlim(-2.35, 2.35)
     ax[1].set_xticks([-2, -1, 0, 1, 2])
-    ax[1].set_title("RQ2 Serial independence", fontsize=14, pad=8)
-    ax[1].set_xlabel("Excess switch rate (pp)\nvs. within-economy null", fontsize=11.5)
-    ax[1].legend(loc="lower right", fontsize=9, frameon=True, facecolor="white", edgecolor="none")
+    ax[1].set_title("RQ2 Serial independence", fontsize=15, pad=8)
+    ax[1].set_xlabel("Excess switch rate (pp)\nvs. within-economy null", fontsize=12.5)
+    ax[1].legend(loc="lower right", fontsize=10, frameon=True, facecolor="white", edgecolor="none")
 
     # RQ3: Excess predictability
     ax[2].errorbar(T.LLS_M3vM2_pct, y, xerr=[T.LLS_M3vM2_pct - T.LLS_M3vM2_lo, T.LLS_M3vM2_hi - T.LLS_M3vM2_pct],
-                   fmt="none", ecolor=C["mute"], capsize=4, lw=1.8)
+                   fmt="none", ecolor=C["mute"], capsize=4, lw=2.0)
     sig3 = (T.LLS_M3vM2_pct > 0) & (T.H3_p_holm < 0.05)
-    ax[2].scatter(T.LLS_M3vM2_pct, y, c=[C["T"] if s else C["grey"] for s in sig3], s=75, zorder=3)
-    ax[2].scatter([], [], c=C["T"], s=60, label="p_H < 0.05")
-    ax[2].scatter([], [], c=C["grey"], s=60, label="n.s.")
+    ax[2].scatter(T.LLS_M3vM2_pct, y, c=[C["T"] if s else C["grey"] for s in sig3], s=85, zorder=3)
+    ax[2].scatter([], [], c=C["T"], s=65, label="p_H < 0.05")
+    ax[2].scatter([], [], c=C["grey"], s=65, label="n.s.")
     for yi, (x, ph3) in zip(y, zip(T.LLS_M3vM2_pct, T.H3_p_holm)):
-        ax[2].annotate(f"{x:+.2f}% (p_H{_fmt_p(ph3)})", (x, yi), xytext=(0, 10), textcoords="offset points",
-                       ha="center", fontsize=9.5, color=C["mute"])
+        ax[2].annotate(f"{x:+.2f}% (p_H{_fmt_p(ph3)})", (x, yi), xytext=(0, 11), textcoords="offset points",
+                       ha="center", fontsize=10.5, color=C["ink"], zorder=4,
+                       bbox=dict(facecolor="white", edgecolor="none", alpha=0.9, pad=0.8))
     ax[2].axvline(0, color=C["ink"], lw=0.9, ls=":")
     ax[2].set_xlim(-0.14, 0.48)
     ax[2].set_xticks([-0.1, 0.0, 0.1, 0.2, 0.3, 0.4])
-    ax[2].set_title("RQ3 Excess predictability", fontsize=14, pad=8)
-    ax[2].set_xlabel("Log-loss skill (%)\nM3 (history) vs. M2 (baseline)", fontsize=11.5)
-    ax[2].legend(loc="upper right", fontsize=9, frameon=True, facecolor="white", edgecolor="none")
+    ax[2].set_title("RQ3 Excess predictability", fontsize=15, pad=8)
+    ax[2].set_xlabel("Log-loss skill (%)\nM3 (history) vs. M2 (baseline)", fontsize=12.5)
+    ax[2].legend(loc="upper right", fontsize=10, frameon=True, facecolor="white", edgecolor="none")
 
     for a in ax:
-        a.set_yticks(y, [f"{m}\n{r:,} rds" for m, r in zip(T["map"], T.rounds)], fontsize=11.5)
-        a.set_ylim(-0.65, len(T) - 0.3)
-        a.tick_params(axis="x", labelsize=10.5)
+        a.set_yticks(y, [f"{m}\n{r:,} rds" for m, r in zip(T["map"], T.rounds)], fontsize=12.5)
+        a.set_ylim(-0.65, len(T) - 0.25)
+        a.tick_params(axis="x", labelsize=11.5)
     for a in ax[1:]:
         a.set_yticklabels([])
     fig.suptitle("Cross-map replication across five horizontal S-tier maps (each analysed separately; 95% CIs)",
-                 fontsize=15, fontweight="bold", x=0.5, y=0.97, ha="center")
-    fig.tight_layout(rect=[0, 0, 1, 0.91], w_pad=2.2)
-    fig.savefig(OUT / "fig_multimap.png", facecolor="white", bbox_inches="tight", pad_inches=0.15)
+                 fontsize=16, fontweight="bold", x=0.5, y=0.97, ha="center")
+    fig.tight_layout(rect=[0, 0, 1, 0.91], w_pad=2.4)
+    fig.savefig(OUT / "fig_multimap.png", facecolor="white", bbox_inches="tight", pad_inches=0.18)
     plt.close(fig)
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--plot-only", action="store_true", help="Regenerate fig_multimap.png from saved CSV")
+    args = ap.parse_args()
+    if args.plot_only:
+        T = pd.read_csv(OUT / "multimap_summary.csv")
+        figure(T)
+        return
     rows = [one_map(mp) for mp in MAPS]
     T = pd.DataFrame(rows)
     T.to_csv(OUT / "multimap_summary.csv", index=False)

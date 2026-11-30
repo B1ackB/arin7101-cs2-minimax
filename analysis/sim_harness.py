@@ -707,20 +707,22 @@ def section_plots():
     ax.axvline(0.05, color=PC["ink"], lw=0.8)
     col = {"use": PC["B"], "control": PC["grey"], "dropped": PC["A"]}
     ax.errorbar(x(S.type1), yy, xerr=[x(S.type1) - x(S.lo), x(S.hi) - x(S.type1)], fmt="none", ecolor=PC["mute"])
-    ax.scatter(x(S.type1), yy, c=[col[k] for k in S.kind], s=110, zorder=3)
+    ax.scatter(x(S.type1), yy, c=[col[k] for k in S.kind], s=115, zorder=3)
     for yi, v in zip(yy, S.type1):
-        ax.annotate(f"{v:.3f}", (x(v), yi), xytext=(0, 11), textcoords="offset points", fontsize=12,
-                    color=PC["mute"], ha="center")
+        bg = PC["band"] if LO <= v <= HI else "white"
+        ax.annotate(f"{v:.3f}", (x(v), yi), xytext=(0, 11), textcoords="offset points", fontsize=12.5,
+                    color=PC["ink"], ha="center", zorder=5,
+                    bbox=dict(facecolor=bg, edgecolor="none", alpha=0.92, pad=1.0))
     ax.set_xscale("log"); ax.set_xlim(0.0025, 1.4)
     ax.set_xticks([0.003, 0.01, 0.05, 0.2, 1], ["0", "0.01", "0.05", "0.2", "1"])
-    ax.set_yticks(yy, S.label, fontsize=13)
-    ax.set_xlabel("False-positive rate under the null (α = 0.05), simulated on the real data structure")
+    ax.set_yticks(yy, S.label, fontsize=13.5)
+    ax.set_xlabel("False-positive rate under the null (α = 0.05), simulated on the real data structure", fontsize=15)
     from matplotlib.lines import Line2D
     ax.legend(handles=[Line2D([], [], marker="o", ls="", color=v, ms=10, label=k_) for k_, v in
                        (("test used", col["use"]), ("negative control (expected to fail)", col["control"]),
                         ("pre-registered, failed and replaced", col["dropped"]))],
-              loc="lower right", fontsize=12, frameon=False)
-    ax.set_title("Calibration: no test we report over-rejects; negative controls fail as they should", fontsize=16)
+              loc="lower right", fontsize=12.5, frameon=True, facecolor="white", edgecolor="none")
+    ax.set_title("Calibration: no test we report over-rejects; negative controls fail as they should", fontsize=16.5)
     fig.tight_layout(); save(fig, OUT / "type1_dotplot.png")
 
     # power curves
