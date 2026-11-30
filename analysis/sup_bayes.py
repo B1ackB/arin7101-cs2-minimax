@@ -409,20 +409,24 @@ def main(quick):
         xp = m.perm_X(x, rng, 1, "strat")[0].astype(int)
         null_vi.append(markov_vi(markov_arrays(m, xp), SEED + 1 + i))
     null_vi = np.array(null_vi)
-    null_vi_se = float(null_vi.std(ddof=1) / np.sqrt(len(null_vi)))
+    null_vi_sd = float(null_vi.std(ddof=1))
     beta_vi_adj = float(obs_vi - null_vi.mean())
-    null_draws = rng.normal(null_vi.mean(), null_vi_se, size=len(mp["beta"]))
+    n_null = int(len(null_vi))
+    ci_margin = 1.96 * null_vi_sd * np.sqrt(1.0 + 1.0 / n_null)
+    beta_vi_adj_ci95 = [round(beta_vi_adj - ci_margin, 4), round(beta_vi_adj + ci_margin, 4)]
+    p_perm_vi = float((1 + np.sum(np.abs(null_vi - null_vi.mean()) >= np.abs(beta_vi_adj))) / (1 + n_null))
+    null_draws = rng.normal(null_vi.mean(), null_vi_sd, size=len(mp["beta"]))
     beta_adj = mp["beta"] - null_draws
     nuts_weak = res[0]
     lap_weak = [row for row in res if row["method"].startswith("Laplace")][0]
     mk = dict(n_transitions=int(len(np.asarray(M["S"]))), n_seq=M["n_seq"], secs=round(time.time() - t, 1),
               beta_mean=float(mp["beta"].mean()), beta_cri95=np.percentile(mp["beta"], [2.5, 97.5]).round(4).tolist(),
               beta_vi_observed=obs_vi, null_beta_vi_mean=float(null_vi.mean()),
-              null_beta_vi_sd=float(null_vi.std(ddof=1)), null_beta_vi_se=null_vi_se,
+              null_beta_vi_sd=null_vi_sd, null_beta_vi_se=float(null_vi_sd / np.sqrt(n_null)),
               beta_vi_adj=beta_vi_adj,
-              beta_vi_adj_ci95=[round(beta_vi_adj - 1.96 * null_vi_se, 4),
-                                round(beta_vi_adj + 1.96 * null_vi_se, 4)],
-              n_null=int(len(null_vi)),
+              beta_vi_adj_ci95=beta_vi_adj_ci95,
+              n_null=n_null,
+              p_perm_vi=p_perm_vi,
               beta_adj_mean=float(beta_adj.mean()), beta_adj_cri95=np.percentile(beta_adj, [2.5, 97.5]).round(4).tolist(),
               P_beta_adj_gt_0=float((beta_adj > 0).mean()),
               keep_prob_pp_mean=float(keep_pp.mean()), keep_prob_pp_cri95=np.percentile(keep_pp, [2.5, 97.5]).round(3).tolist(),
@@ -432,7 +436,7 @@ def main(quick):
               gamma_econ2_mean=float(mp["gamma"].mean()), lambda_first_mean=float(mp["lambda"].mean()),
               tau_seq_mean=float(mp["tau"].mean()),
               estimator_alignment_note=(
-                  "beta_vi_adj = beta_vi_observed - null_beta_vi_mean compares VI-to-VI on the exact same "
+                  "beta_vi_adj = beta_vi_observed - null_beta_vi_mean with prediction-interval CI using null SD and permutation p-value compares VI-to-VI on the exact same "
                   "AutoNormal estimator (eliminating the VI-vs-NUTS discrepancy), while beta_adj propagates "
                   "null_beta_vi_se = null_sd / sqrt(n_null) into beta_adj_cri95."
               ),

@@ -10,7 +10,7 @@
 - 控制经济后，站位前后基本独立；
 - 近期历史不提供可被利用的额外预测。
 
-跨地图补充（冻结后、探索性）：在 5 张主流水平图（Dust2 / Mirage / Inferno / Ancient / Anubis，合计 **71,169** 回合、3,615 张地图）上等收益全部成立；Inferno、Ancient、Anubis 存在轻度序列/历史惯性，但 RQ3b 显示“出乎意料”的站位均不带来胜率（0 胜率可利用性），见 `results/multimap/notes.md`。
+跨地图补充（冻结后、探索性）：在 5 张主流水平图（Dust2 / Mirage / Inferno / Ancient / Anubis（含 Dust2 共 5 张图） / Ancient / Anubis，合计 **71,169** 回合、3,615 张地图）上等收益全部成立；Inferno、Ancient、Anubis 存在轻度序列/历史惯性，但 RQ3b 显示“出乎意料”的站位均不带来胜率（0 胜率可利用性），见 `results/multimap/notes.md`。
 
 ## 核心交付
 
@@ -141,7 +141,7 @@ cd .. && node analysis/build_report.js     # 输出到 项目报告/项目报告
 ### 运行环境
 
 - 脚本中的路径都是相对项目根目录推算的，项目文件夹可以整体移动；但请保持内部结构不变。
-- `run_all.py` 会把各子脚本的工作目录设为 `/tmp`，这是为了避免和数据文件夹里的同名文件冲突，属于正常现象。
+- `run_all.py` 会把各子脚本的工作目录设为 `系统临时目录（tempfile.gettempdir()）`，这是为了避免和数据文件夹里的同名文件冲突，属于正常现象。
 - 图中的中文字体会依次尝试 PingFang SC、Noto Sans CJK SC 等。如果中文显示为方框，安装任意一种中文字体后重跑即可。
 - 置换检验和 bootstrap 都固定了随机种子 7101。不同机器上的数字应完全一致；如果最后几位小数不同，多半是依赖版本不同，请对照 `requirements.txt`。
 
@@ -183,7 +183,7 @@ cd .. && node analysis/build_report.js     # 输出到 项目报告/项目报告
 | `analysis/sup_skm.py` | 冻结后补充：k-means / GMM 无监督站位表征（issue #3） |
 | `analysis/sup_bayes.py` | 冻结后补充：贝叶斯 RQ1 / RQ2 Markov / RQ2b，NUTS–Laplace–VI 对比与 ROPE 仿真（issue #2，需要 jax + numpyro） |
 | `analysis/sup_payoff2x2.py` | 冻结后补充：CT 站位 × T 下包点的 2×2 收益矩阵（issue #1 剩余部分） |
-| `analysis/sup_multimap.py` | 冻结后补充：Mirage / Inferno 跨地图复现（issue #1） |
+| `analysis/sup_multimap.py` | 冻结后补充：Mirage / Inferno / Ancient / Anubis（含 Dust2 共 5 张图） 跨地图复现（issue #1） |
 | `analysis/plotstyle.py` | 全部图表的统一样式（英文、16:9、配色） |
 | `analysis/e1_human_kappa.py` | 人工核验评分完成后计算 κ |
 | `analysis/build_report.js` | 生成 `项目报告/项目报告.docx` |

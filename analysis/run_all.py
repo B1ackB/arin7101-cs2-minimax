@@ -1,3 +1,4 @@
+import tempfile
 """
 run_all.py — 一键复现全部结果（E6 可复现性）
 
@@ -67,7 +68,7 @@ def run_parallel(cmds, jobs):
             c = pending.pop(0)
             log = open(logdir / ("_".join(c).replace(".py", "").replace("--", "") + ".log"), "w", encoding="utf-8")
             pr = subprocess.Popen([sys.executable, str(HERE / c[0]), *c[1:]], env=_env(), stdout=log, stderr=log,
-                                  cwd="/tmp" if Path("/tmp").exists() else None)
+                                  cwd=tempfile.gettempdir())
             running.append((c, pr, log))
         time.sleep(1)
         for item in running[:]:
@@ -87,7 +88,7 @@ def run(cmd):
     print(f"\n>>> {' '.join(cmd)}", flush=True)
     # PYTHONUTF8：中文 Windows（cp936）下子进程的 print/open 也统一用 UTF-8
     r = subprocess.run([sys.executable, str(HERE / cmd[0]), *cmd[1:]], env=_env(),
-                       cwd="/tmp" if Path("/tmp").exists() else None)
+                       cwd=tempfile.gettempdir())
     if r.returncode:
         sys.exit(f"失败：{cmd}")
     print(f"    完成（{time.time() - t:.0f}s）")
