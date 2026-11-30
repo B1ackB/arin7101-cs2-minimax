@@ -1,4 +1,3 @@
-import tempfile
 """
 run_all.py — 一键复现全部结果（E6 可复现性）
 
@@ -25,6 +24,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
