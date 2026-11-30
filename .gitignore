@@ -11,3 +11,6 @@ results/e1_answer_key_DO_NOT_OPEN/
 tmp/
 *.part
 node_modules/
+results/calibration/logs/
+# 原作者邮件（含个人邮箱与邮件头，只保留在本地，不入库；摘要见 参考资料/作者邮件摘要.md）
+作者邮件/
