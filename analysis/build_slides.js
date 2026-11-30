@@ -544,7 +544,7 @@ const refsLeft = [
   "Chiappori, P.-A., Levitt, S., & Groseclose, T. (2002). Testing mixed-strategy equilibria when players are heterogeneous: The case of penalty kicks in soccer. American Economic Review, 92(4), 1138–1151.",
   "Palacios-Huerta, I. (2003). Professionals play minimax. Review of Economic Studies, 70(2), 395–415.",
   "Kovash, K., & Levitt, S. D. (2009). Professionals do not play minimax: Evidence from MLB and NFL. NBER Working Paper 15347.",
-  "Gauriot, R., Page, L., & Wooders, J. Nash at Wimbledon (large-sample tennis serve study; cited in project literature notes)."
+  "Gauriot, R., Page, L., & Wooders, J. (2023). Expertise, gender, and equilibrium play. Quantitative Economics, 14(3), 981–1020."
 ];
 const refsRight = [
   "Zhang, X., et al. (2026). TAGNet: Temporal attention graph network for defensive tactical pattern recognition in professional CS2. IEEE Transactions on Games. DOI 10.1109/TG.2026.3745970.",

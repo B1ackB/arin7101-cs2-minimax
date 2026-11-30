@@ -236,17 +236,17 @@ def figure(T):
     ax[0].set_xlabel("Win-rate gap (pp)\nB-heavy − A-heavy", fontsize=12.5)
     ax[0].legend(loc="lower right", fontsize=10, frameon=True, facecolor="white", edgecolor="none")
 
-    # RQ2: Serial independence (symmetric x-axis, Holm-centered significance color)
+    # RQ2: Serial independence (symmetric x-axis, primary Holm p_H matching RQ1/RQ3 panels)
     ax[1].errorbar(T.H2_effect_pp, y, xerr=[T.H2_effect_pp - T.H2_effect_lo, T.H2_effect_hi - T.H2_effect_pp],
                    fmt="none", ecolor=C["mute"], capsize=4, lw=2.0)
-    sig2 = T.H2_holm_centered < 0.05
+    sig2 = T.H2_p_holm < 0.05
     ax[1].scatter(T.H2_effect_pp, y, c=[C["A"] if s else C["grey"] for s in sig2], s=85, zorder=3)
     ax[1].scatter([], [], c=C["A"], s=65, label="p_H < 0.05")
     ax[1].scatter([], [], c=C["grey"], s=65, label="n.s.")
-    for yi, (x, z, pc, phc) in zip(y, zip(T.H2_effect_pp, T.H2_Z, T.H2_p_centered, T.H2_holm_centered)):
+    for yi, (x, z, ph) in zip(y, zip(T.H2_effect_pp, T.H2_Z, T.H2_p_holm)):
         ha = "left" if x < -1.1 else "center"
         x_txt = max(x, -2.05) if ha == "left" else (-0.85 if yi == 0 else x)
-        ax[1].annotate(f"Z={z:.2f}, p_H{_fmt_p(phc)}", (x_txt, yi),
+        ax[1].annotate(f"Z={z:.2f}, p_H{_fmt_p(ph)}", (x_txt, yi),
                        xytext=(0, 11), textcoords="offset points", ha=ha, fontsize=10.5, color=C["ink"], zorder=4,
                        bbox=dict(facecolor="white", edgecolor="none", alpha=0.9, pad=0.8))
     ax[1].axvline(0, color=C["ink"], lw=0.9, ls=":")
