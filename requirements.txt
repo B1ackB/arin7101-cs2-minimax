@@ -1,0 +1,8 @@
+# Python ≥ 3.10。以下为本项目实际运行与验证所用版本（2026-11-30）
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.15.3
+statsmodels==0.15.0
+scikit-learn==1.7.2
+matplotlib==3.10.9
+pyarrow==25.0.1

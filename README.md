@@ -2,44 +2,201 @@
 
 **Do Professional CS2 Defenders Play Minimax? Testing Equal Payoffs, Serial Independence and Exploitability of CT Setups**
 
-更新日期：2026-11-29。状态：研究设计已完成，等待组内确认并冻结分析计划；可行性检查已完成；主分析尚未运行。
+更新日期：2026-11-30。
+状态：分析计划已于 2026-11-29 冻结；全部实验、报告和网页已完成。待办：组员完成站位标签的人工核验，并制作幻灯片和视频。
 
-## 从这里开始
+**一句话结论：**在 763 张 S 级 Dust2 地图（14,851 个回合）上，职业 CT 的站位选择与 minimax 预测一致：
+- 两种站位的胜率差为 +0.12 个百分点，在 ±5pp 内可以判定为等价；
+- 控制经济后，站位前后基本独立；
+- 近期历史不提供可被利用的额外预测。
 
-1. [00 项目总览](项目文档/00_项目总览.md)：题目、研究问题、贡献、设计原则、当前进度（5 分钟读完）
-2. [01 分析计划（预注册）](项目文档/01_分析计划_预注册.md)：变量、样本、检验、决策规则。**组内确认后冻结**
-3. [02 评估框架](项目文档/02_评估框架.md)：六层评估（测量有效性、检验校准、预测评估、推断质量、稳健性、可复现性）及“合格”检查清单
-4. [03 数据审计与处理规则](项目文档/03_数据审计与处理规则.md)：包括新发现的 bomb_site 异常
-5. [04 执行计划](项目文档/04_执行计划_两周.md)：P0/P1/P2 优先级、工作包、12 天日程、风险
-6. [05 汇报结构与评分对照](项目文档/05_汇报结构与评分对照.md)：幻灯片大纲、核心图、评分自查
-7. [06 相关工作与原创性边界](项目文档/06_相关工作与原创性边界.md)：文献、与 TAGNet 的区别、能说什么不能说什么
+## 核心交付
 
-## 代码
+| 交付物 | 位置 | 用途 |
+|---|---|---|
+| 项目报告 | [项目报告/项目报告.docx](项目报告/项目报告.docx)、[项目报告.pdf](项目报告/项目报告.pdf) | 20 页完整报告；附录 C 是幻灯片与视频的逐页素材对照 |
+| 交互网页 | `web/index.html` | 回合战术板、结论、数据、方法、校准、各研究问题结果；可用于录屏 |
+| 实验过程与结果 | [项目文档/07_实验过程与结果.md](项目文档/07_实验过程与结果.md) | 实验流程和结果的文字总入口 |
+| 结果文件 | `results/` | 所有结果表、原始图、各部分 notes.md、偏离记录 |
 
-- `analysis/00_feasibility_check.py`：可行性检查。只使用站位边际分布和模拟胜负，**不查看站位与真实胜负的关联**。
-- `analysis/00_feasibility_output.json`：上述脚本的输出（种子 7101，1,000 次重复）。
+---
 
-运行方式（需要 pandas、numpy、statsmodels）：
+## 一、本地环境搭建
+
+以下步骤在 macOS 上验证过；Windows、Linux 只需把 `python3` 换成对应命令。
+
+### 1. 准备 Python（≥ 3.10）
 
 ```bash
-python3 analysis/00_feasibility_check.py tmp/source-audit-20261129/data/processed/dust2_ct_5snap --reps 1000
+python3 --version          # 应显示 3.10 或更高
 ```
 
-## 原始材料
+没有的话，到 python.org 下载安装，或者用 Homebrew：`brew install python`。
+
+### 2. 创建虚拟环境并安装依赖
+
+在项目根目录（`Final Project/`）执行：
+
+```bash
+cd ~/Documents/ChatGPT/HKU-course/7101/"Final Project"   # 换成你的实际路径
+python3 -m venv .venv
+source .venv/bin/activate          # Windows：.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+以后每次打开新终端，都要先 `source .venv/bin/activate`。
+
+### 3. 准备数据
+
+数据放在 `data/cs2-s-tier-demos/clean-v1/`。如果文件夹已经存在，说明数据已经下载好，可以跳过这一步。
+
+组员第一次获取数据，或者数据丢失时，运行：
+
+```bash
+python3 analysis/download_data.py          # 主分析所需，约 270 MB
+python3 analysis/download_data.py --all    # 另外下载 1.4 GB 的球员轨迹 tracks.npy（可选）
+```
+
+- 脚本只用 Python 标准库，会逐个文件校验 SHA-256。
+- 已下载且校验通过的文件会自动跳过，中断后可以直接重跑。
+- 对照数据（TAGNet 的 697 回合）已经在 `tmp/source-audit-20261129/` 中，不需要另外下载。
+
+### 4. 复现全部结果
+
+```bash
+python3 analysis/run_all.py --check
+```
+
+- 大约需要 1 分钟。
+- 会依次运行：数据模块、标签有效性、RQ1、RQ2、RQ2b、RQ3、汇总图，最后生成网页。
+- 加 `--check` 时，跑完会和 `results/summary/key_numbers_reference.json` 比对，正常输出“复现检查：全部一致”。
+- 加 `--full` 时，还会重跑检验校准的模拟，约 1 小时，一般不需要。
+
+### 5.（可选）重新生成 Word 报告
+
+报告由 Node.js 脚本生成。只有修改了结果或报告内容时才需要重新生成：
+
+```bash
+brew install node                          # 需要 Node.js 18+
+npm install --prefix analysis docx         # 只需安装一次，装在 analysis/node_modules
+node analysis/build_report.js              # 输出到 项目报告/项目报告.docx
+```
+
+`run_all.py` 检测到 node 时会自动执行这一步；没装 `docx` 包时会跳过，不影响其他结果。
+
+---
+
+## 二、打开网页
+
+任选一种方式：
+
+1. **双击启动（macOS）：**在 Finder 里双击 `web/启动网页.command`，浏览器会自动打开 http://localhost:8765 。
+   - 第一次运行如果提示“无法验证开发者”，右键点击该文件，选“打开”。
+   - 端口被占用时，脚本会自动换成 8766、8767……
+2. **终端启动：**
+   ```bash
+   cd web
+   python3 -m http.server 8765
+   ```
+   然后在浏览器打开 http://localhost:8765 。按 `Ctrl+C` 停止。
+3. **直接打开：**双击 `web/index.html` 也能看。数据都已内嵌，不需要联网。
+
+网页内容：
+- 回合战术板：可以按队伍翻看 836 个真实回合在 10 秒时的 CT 站位。
+- “三个答案”结论带。
+- 数据、测量、方法、校准、各研究问题的结果与稳健性检查。
+- 更多发现、局限和偏离记录。
+
+鼠标悬停在图上可以看具体数值；点击队伍风格图中的队伍名，会跳到它的回合。
+
+**录屏建议：**浏览器宽度 ≥ 1280 像素效果最好；窄于 980 像素时会切换为手机版单栏布局。
+
+---
+
+## 三、注意事项
+
+### 研究规范
+
+- **分析计划已冻结。**`项目文档/01_分析计划_预注册.md` 的 SHA-256 记录在 `01a_冻结记录.md` 中，**不要再修改 01**。之后对分析的任何改动，都写进 `results/deviations.md`，并在汇报中披露。
+- **否定结果同样要报告。**三个主假设都没有被拒绝，这本身就是结论，不要为了“有发现”去换方法或换样本。
+- **主数据不要用 `rounds.bomb_site`。**这个字段在两份数据里都几乎全部记为 B 点，是解析错误。需要 T 方进攻点时，用 `round_bomb.parquet` 的 `site`。
+- **新的分析请通过 `analysis/data.py` 的 `load_main()` 取数据**，保证样本和站位定义与主分析一致。
+
+### 数据与使用条款
+
+- cs2-s-tier-demos 仅限**非商业研究和教学**使用（见 `data/cs2-s-tier-demos/TERMS.md`）。汇报中只展示队伍名，不展示选手的 steamid 等个人标识。
+- 引用要求：
+  - zhangx1ang 的 Kaggle 数据集 “CS2 S-Tier Demos (Parquet)”（GitHub 镜像 weyoung-open-lab/cs2-s-tier-demos）；
+  - TAGNet 论文（DOI 10.1109/TG.2026.3745970）及其仓库。报告的参考文献中已列出。
+- `data/` 约 1.6 GB，**不要提交到 git 或上传到共享盘**。组员各自用 `download_data.py` 获取（`.gitignore` 已排除）。
+
+### 运行环境
+
+- 脚本中的路径都是相对项目根目录推算的，项目文件夹可以整体移动；但请保持内部结构不变。
+- `run_all.py` 会把各子脚本的工作目录设为 `/tmp`，这是为了避免和数据文件夹里的同名文件冲突，属于正常现象。
+- 图中的中文字体会依次尝试 PingFang SC、Noto Sans CJK SC 等。如果中文显示为方框，安装任意一种中文字体后重跑即可。
+- 置换检验和 bootstrap 都固定了随机种子 7101。不同机器上的数字应完全一致；如果最后几位小数不同，多半是依赖版本不同，请对照 `requirements.txt`。
+
+### 待办
+
+1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图，独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后计算人工判断与标签之间的 κ。答案在 `answer_key.csv`，**评分完成前不要打开**。
+2. **幻灯片与视频：**按报告附录 C 制作，共 18 页，约 17–18 分钟，每人讲一段并出镜。
+3. **提交前：**逐条核对参考文献的卷期和页码；在 Google Scholar 上再检索一次相关工作，并记录检索日期。
+
+---
+
+## 四、文档导航
+
+| 文档 | 内容 |
+|---|---|
+| [00 项目总览](项目文档/00_项目总览.md) | 题目、研究问题、贡献、设计原则 |
+| [01 分析计划（预注册，已冻结）](项目文档/01_分析计划_预注册.md) | 变量、样本、检验、结果解读规则 |
+| [01a 冻结记录](项目文档/01a_冻结记录.md) | 冻结日期与哈希 |
+| [02 评估框架](项目文档/02_评估框架.md) | 六层评估与“合格”检查清单 |
+| [03 数据审计与处理规则](项目文档/03_数据审计与处理规则.md) | 数据核验、bomb_site 异常、跨管线一致性 |
+| [04 执行计划](项目文档/04_执行计划_两周.md) | 工作包与日程 |
+| [05 汇报结构与评分对照](项目文档/05_汇报结构与评分对照.md) | 幻灯片大纲、评分自查 |
+| [06 相关工作与原创性边界](项目文档/06_相关工作与原创性边界.md) | 文献、与 TAGNet 的区别、可以声称的内容 |
+| [07 实验过程与结果](项目文档/07_实验过程与结果.md) | 实验流程、校准、主结果、稳健性 |
+
+## 五、代码说明
+
+| 文件 | 作用 |
+|---|---|
+| `analysis/data.py` | 共享数据模块：样本规则、站位标签、序列、协变量 |
+| `analysis/rq1_equal_payoff.py` | RQ0 队伍风格、RQ1 等收益及稳健性 |
+| `analysis/rq2_serial.py`、`rq2b_permutation.py` | RQ2 序列独立、输后换站位（置换版）、复核 TAGNet |
+| `analysis/rq3_predict.py` | RQ3 可预测性、RQ4 T 方是否利用 |
+| `analysis/sim_harness.py` | 检验校准模拟（第一类错误、功效、覆盖率） |
+| `analysis/e1_label_validity.py` | 标签有效性、人工核验材料 |
+| `analysis/make_summary.py` | 汇总关键数字（含 Holm 校正）、补充图、网页数据 |
+| `analysis/build_web.py` | 生成 `web/index.html` |
+| `analysis/build_report.js` | 生成 `项目报告/项目报告.docx` |
+| `analysis/run_all.py` | 一键复现入口 |
+| `analysis/download_data.py` | 下载并校验主数据 |
+| `analysis/00_feasibility_check.py`、`01_new_data_verification.py` | 冻结前的可行性检查与数据核验（只用模拟胜负） |
+
+## 六、目录结构
+
+```text
+Final Project/
+├── README.md               ← 本文件
+├── requirements.txt        ← Python 依赖
+├── 项目报告/               ← 项目报告.docx / .pdf
+├── web/                    ← index.html、启动网页.command、README.txt
+├── 项目文档/               ← 研究设计文档 00–07、冻结记录
+├── analysis/               ← 全部代码
+├── results/                ← 结果表、图、notes.md、deviations.md
+│   ├── rq1/ rq2/ rq3/      ← 各研究问题
+│   ├── calibration/ e1/    ← 检验校准、标签有效性（含人工核验材料）
+│   └── summary/            ← 关键数字、补充图、网页数据
+├── data/                   ← 主数据（约 1.6 GB，不入库）
+├── tmp/                    ← TAGNet 固定版本的源码、对照数据、论文文本
+├── 参考资料/  作者邮件/  课程要求/
+```
+
+## 七、原始材料
 
 - [TAGNet 论文（作者托管版，13 页）](<参考资料/TAGNet-CS2/TAGNet_ToG_final定稿.pdf>)
 - [原作者邮件回复](<作者邮件/回复- Inquiry About TAGNet-CS2 Dataset Preparation and Academic Research Use.eml>)
 - [课程项目要求](<课程要求/ARIN_7101_Final_Project_Guidance.pdf>)
-
-## 目录
-
-```text
-Final Project/
-├── README.md
-├── 项目文档/          ← 项目文档（00–06）
-├── analysis/          ← 代码（目前只有可行性检查）
-├── 参考资料/TAGNet-CS2/
-├── 作者邮件/
-├── 课程要求/
-└── tmp/               ← 论文文本、固定版本的源码与数据副本
-```
