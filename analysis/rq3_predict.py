@@ -13,6 +13,8 @@ rq3_predict.py — RQ3 可预测性（超出 minimax 允许基线），RQ3b（�
 - 本场此前比例：同一 half_id 中真实回合号更早的主样本回合，(k·M1 + ΣS_prev)/(k + n_prev)，k=5 固定。
 - M2/M3：L2 logistic，StandardScaler 与 C 均只在训练折内拟合/选择；
   C ∈ 10^{-3..2}，训练折内按同一分组变量 5 折内层 CV，以 log-loss 选择。
+- 2026-11-30 修订（issue #4）：M1 交叉拟合与 C 选择改用同一个内层种子（原为 SEED+k 与 SEED+100+k）；
+  bootstrap 单侧 p 加 (1+#)/(B+1) 校正；新增按年份的前瞻验证（2024→2025，2024–25→2026）作敏感性。
 """
 import sys
 from pathlib import Path
@@ -23,12 +25,10 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import roc_auc_score
 import statsmodels.api as sm
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from data import load_main, ROOT  # noqa: E402
+from plotstyle import plt, C, W169, save  # noqa: E402
 
 SEED = 7101
 OUT = ROOT / "results" / "rq3"
@@ -37,8 +37,6 @@ K_RUN = 5.0
 CS = 10.0 ** np.arange(-3, 3)
 EPS = 1e-6
 NBOOT = 10_000
-plt.rcParams.update({"font.size": 13, "axes.titlesize": 14, "axes.labelsize": 13,
-                     "xtick.labelsize": 12, "ytick.labelsize": 12, "legend.fontsize": 12})
 
 
 def logit(p):
@@ -130,15 +128,31 @@ def choose_C(X, y, groups, seed):
     return CS[int(np.argmin(loss))]
 
 
-def run_cv(df, gcol, tag):
+def splits_group10(df, gcol):
+    """按 gcol 分组 10 折；按队伍分组时，测试队伍所在地图的另一半回合也从训练中剔除（地图不跨折）。"""
     folds = group_folds(df[gcol].values, 10, SEED)
-    P = {m: np.full(len(df), np.nan) for m in ("M0", "M1", "M2", "M3")}
-    meta = []
+    out = []
     for k in range(10):
         te_idx = np.where(folds == k)[0]
-        # 按队伍分组时，测试队伍所在地图的另一半（对手作 CT）也从训练中剔除，保证地图不跨折
         te_maps = set(df.map_uid.values[te_idx])
         tr_idx = np.where((folds != k) & ~df.map_uid.isin(te_maps).values)[0]
+        out.append((tr_idx, te_idx))
+    return out
+
+
+def splits_time_forward(df):
+    """前瞻验证（issue #4 建议的敏感性检查）：用更早年份训练、预测下一年。2024 只作训练。"""
+    yr = df.year.values
+    return [(np.where(yr < y)[0], np.where(yr == y)[0]) for y in sorted(np.unique(yr))[1:]]
+
+
+def run_cv(df, gcol, tag, splits=None, verbose=True):
+    """外层交叉验证。内层的 M1 交叉拟合与 C 选择使用同一个种子（同一套内层分折）。"""
+    if splits is None:
+        splits = splits_group10(df, gcol)
+    P = {m: np.full(len(df), np.nan) for m in ("M0", "M1", "M2", "M3")}
+    meta = []
+    for k, (tr_idx, te_idx) in enumerate(splits):
         tr, te = df.iloc[tr_idx], df.iloc[te_idx]
         # 泄漏检查
         assert not set(tr.map_uid) & set(te.map_uid), "map_uid 同时出现在训练/测试折"
@@ -149,13 +163,14 @@ def run_cv(df, gcol, tag):
         P["M0"][te_idx] = y_tr.mean()
         m1_te = predict_eb(eb, te.ct_slug.values)
         P["M1"][te_idx] = m1_te
-        m1_tr = crossfit_m1(tr, gcol, SEED + k)
+        inner_gcol = "map_uid" if gcol == "year" else gcol
+        m1_tr = crossfit_m1(tr, inner_gcol, SEED + k)
         row = {"cv": tag, "fold": k, "n_test": len(te), "n_maps_test": te.map_uid.nunique(),
                "n_teams_unseen": int(len(set(te.ct_slug) - set(tr.ct_slug))),
                "eb_prior_strength": eb[2], "train_rate": y_tr.mean()}
         for m in ("M2", "M3"):
             Xtr, Xte = build_X(tr, m1_tr, m), build_X(te, m1_te, m)
-            C = choose_C(Xtr, y_tr, tr[gcol].values, SEED + 100 + k)
+            C = choose_C(Xtr, y_tr, tr[inner_gcol].values, SEED + k)
             sc, lr = fit_lr(Xtr, y_tr, C)
             P[m][te_idx] = lr.predict_proba(sc.transform(Xte))[:, 1]
             row[f"C_{m}"] = C
@@ -165,8 +180,9 @@ def run_cv(df, gcol, tag):
             row[f"Brier_{m}"] = np.mean((yt - P[m][te_idx]) ** 2)
             row[f"AUC_{m}"] = roc_auc_score(yt, P[m][te_idx]) if m != "M0" else 0.5
         meta.append(row)
-        print(tag, k, {kk: round(v, 4) if isinstance(v, float) else v for kk, v in row.items()
-                       if kk.startswith(("LL_", "C_"))}, flush=True)
+        if verbose:
+            print(tag, k, {kk: round(v, 4) if isinstance(v, float) else v for kk, v in row.items()
+                           if kk.startswith(("LL_", "C_"))}, flush=True)
     return P, pd.DataFrame(meta)
 
 
@@ -190,7 +206,7 @@ def boot_skill(loss_ref, loss_new, groups, rng_seed, nboot=NBOOT):
         bs[b0:b0 + idx.shape[0]] = 1 - N[idx].sum(1) / R[idx].sum(1)
     est = 1 - N.sum() / R.sum()
     lo, hi = np.percentile(bs, [2.5, 97.5])
-    return est, lo, hi, float(np.mean(bs <= 0)), bs
+    return est, lo, hi, float((1 + np.sum(bs <= 0)) / (nboot + 1)), bs
 
 
 def map_ttest(loss_ref, loss_new, groups):
@@ -200,6 +216,10 @@ def map_ttest(loss_ref, loss_new, groups):
 
 
 def evaluate(df, P, tag):
+    ok = ~np.isnan(P["M3"])                      # 前瞻验证中 2024 年只作训练，没有预测
+    if not ok.all():
+        df = df[ok]
+        P = {m: v[ok] for m, v in P.items()}
     y = df.S_10.values
     g = df.map_uid.values
     L = {m: ll_vec(y, P[m]) for m in P}
@@ -233,8 +253,8 @@ def main():
     assert (chk.groupby("half_id").real_round.diff().dropna() > 0).all()
 
     results = {}
-    for gcol, tag in [("map_uid", "map_10fold"), ("ct_slug", "team_10fold")]:
-        P, meta = run_cv(df, gcol, tag)
+    for gcol, tag in [("map_uid", "map_10fold"), ("ct_slug", "team_10fold"), ("year", "time_forward")]:
+        P, meta = run_cv(df, gcol, tag, splits=splits_time_forward(df) if gcol == "year" else None)
         tab, comp = evaluate(df, P, tag)
         results[tag] = (P, meta, tab, comp)
         meta.to_csv(OUT / f"per_fold_{tag}.csv", index=False)
@@ -257,38 +277,43 @@ def main():
     pd.Series(sanity).to_csv(OUT / "sanity.csv", header=["value"])
     print(tab.round(4).to_string()); print(comp.round(4).to_string()); print(sanity)
 
-    # ------------------------------------------------ figures
+    # ------------------------------------------------ figures（英文，16:9）
     P = results["map_10fold"][0]
     c_main = results["map_10fold"][3]
     c_team = results["team_10fold"][3]
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+    c_time = results["time_forward"][3]
+    fig, axes = plt.subplots(1, 2, figsize=W169)
     labs = ["M1 vs M0", "M2 vs M1", "M3 vs M2"]
+    xl = ["+ team habit\n(M1 vs M0)", "+ economy, score,\nthis-map tendency\n(M2 vs M1)",
+          "+ recent history\n(M3 vs M2, tested)"]
     for ax, metric in zip(axes, ["LLS", "BSS"]):
-        for off, cc, lab, col in [(-0.18, c_main, "map CV", "C0"),
-                                  (0.18, c_team, "team CV (unseen teams)", "C1")]:
+        for off, cc, lab, col in [(-0.22, c_main, "map-grouped 10-fold CV (primary)", C["B"]),
+                                  (0.0, c_team, "team-grouped CV (unseen teams)", C["T"]),
+                                  (0.22, c_time, "time-forward (train earlier years)", C["grey"])]:
             sub = cc.set_index("comparison").loc[labs]
             est = sub[metric].values * 100
             err = np.vstack([est - sub[f"{metric}_lo95"].values * 100,
                              sub[f"{metric}_hi95"].values * 100 - est])
-            ax.errorbar(np.arange(3) + off, est, yerr=err, fmt="o", capsize=5, color=col,
-                        label=lab, ms=8)
-        ax.axhline(0, color="k", lw=1)
-        ax.set_xticks(range(3)); ax.set_xticklabels(labs)
-        ax.set_ylabel(f"{metric} (%)  [95% map-bootstrap CI]")
-        ax.set_title("Log-loss skill" if metric == "LLS" else "Brier skill")
-        ax.legend()
-    fig.tight_layout(); fig.savefig(OUT / "skill_scores.png", dpi=150); plt.close(fig)
+            ax.errorbar(np.arange(3) + off, est, yerr=err, fmt="o", capsize=5, color=col, label=lab, ms=8, lw=2)
+        ax.axhline(0, color=C["ink"], lw=1)
+        ax.set_xticks(range(3), xl, fontsize=13)
+        ax.set_ylabel(f"{'Log-loss' if metric == 'LLS' else 'Brier'} skill (%), 95% map bootstrap")
+        ax.set_title("Log-loss skill" if metric == "LLS" else "Brier skill", fontsize=16)
+    axes[0].legend(fontsize=11, frameon=False, loc="lower left")
+    fig.suptitle("RQ3  Allowed information predicts setups; recent history adds almost nothing",
+                 fontsize=17, fontweight="bold", x=0.01, ha="left")
+    fig.tight_layout(); save(fig, OUT / "skill_scores.png")
 
     y = df.S_10.values
-    fig, ax = plt.subplots(figsize=(6.5, 6.5))
-    for m, col in [("M1", "C2"), ("M2", "C0"), ("M3", "C3")]:
+    fig, ax = plt.subplots(figsize=(8, 7.5))
+    for m, col in [("M1", C["T"]), ("M2", C["B"]), ("M3", C["A"])]:
         e, g = ece(y, P[m])
-        ax.plot(g.p, g.y, "o-", color=col, label=f"{m} (ECE={e:.3f})")
-    ax.plot([0, 1], [0, 1], "k--", lw=1)
-    ax.set_xlim(0.2, 0.7); ax.set_ylim(0.2, 0.7)  # 预测概率集中在 0.3–0.6
+        ax.plot(g.p, g.y, "o-", color=col, label=f"{m} (ECE = {e:.3f})", lw=2)
+    ax.plot([0, 1], [0, 1], "--", color=C["ink"], lw=1)
+    ax.set_xlim(0.15, 0.75); ax.set_ylim(0.15, 0.75)
     ax.set_xlabel("Mean predicted P(B-heavy)"); ax.set_ylabel("Observed B-heavy share")
-    ax.set_title("Reliability (10 equal-freq bins, map CV OOF)")
-    ax.legend(); fig.tight_layout(); fig.savefig(OUT / "reliability.png", dpi=150); plt.close(fig)
+    ax.set_title("Reliability (10 equal-frequency bins, out-of-fold)", fontsize=15)
+    ax.legend(frameon=False); fig.tight_layout(); save(fig, OUT / "reliability.png")
 
     # ------------------------------------------------ RQ3b (gate)
     h3 = c_main.set_index("comparison").loc["M3 vs M2"]

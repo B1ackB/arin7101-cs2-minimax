@@ -1,0 +1,8 @@
+{
+  "name": "arin7101-cs2-minimax-report",
+  "private": true,
+  "description": "Builds 项目报告/项目报告.docx (node analysis/build_report.js)",
+  "dependencies": {
+    "docx": "^9.5.0"
+  }
+}

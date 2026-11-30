@@ -5,3 +5,9 @@ __pycache__/
 *.pyc
 .DS_Store
 ~$*
+# 盲评答案（评审完成前不可见）
+results/e1_answer_key_DO_NOT_OPEN/
+# 本地临时文件
+tmp/
+*.part
+node_modules/

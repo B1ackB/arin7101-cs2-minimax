@@ -11,6 +11,8 @@ sim_harness.py — 评估层 E2：检验校准（仿真）
   rq2 : 按 econ2 分层的序列内置换 runs 检验（999 次置换）；零模型、经济周期情形（分层 vs 不分层）、
         Markov 功效 δ；RQ2b lose-shift Δ_MH（地图 bootstrap 399）在 “H1 不成立、H2 成立” 下的水平
   rq3 : M2 生成过程下的 M2 vs M3 按地图分组 CV（轻量版：5 折、固定 C=1），LLS>0 单侧检验的拒绝率
+  rq3aligned : 同一生成过程，但直接调用 rq3_predict.run_cv（10 折 + 内层选 C + M1 交叉拟合，与正式管线一致；
+               issue #4 指出轻量版与正式管线不一致）。--part 0..8，各段约 3–5 分钟
   plots : 汇总图表
 
 运行（每段单独运行以控制时长）：
@@ -38,6 +40,7 @@ GAMMA_Y = np.array([0.5, -0.5, 0.03, 0.0])
 SIGMA_TEAM = 0.2
 WEBB = np.array([-np.sqrt(1.5), -1, -np.sqrt(0.5), np.sqrt(0.5), 1, np.sqrt(1.5)])
 LO, HI = 0.035, 0.065
+G_MIN = 69   # min(地图数 763, CT 队伍数)；section_rq1 运行时按数据重新设定
 
 
 def load_structure():
@@ -160,8 +163,10 @@ class RQ1:
         return np.array(pvals)
 
 
-def summarize_rq1(r, beta, label, extra, G_min=72):
-    """主推断：双向聚类 SE + t(G_min−1) 参照分布（G_min = CT 队伍数 72）；同时报告正态参照。"""
+def summarize_rq1(r, beta, label, extra, G_min=None):
+    """主推断：双向聚类 SE + t(G_min−1) 参照分布（G_min = min(地图数, CT 队伍数)，归一化后为 69）；同时报告正态参照。"""
+    if G_min is None:
+        G_min = G_MIN
     from scipy.stats import t as tdist
     c975, c95 = tdist.ppf(0.975, G_min - 1), tdist.ppf(0.95, G_min - 1)
     z = np.abs(r.b / r.se2)
@@ -170,10 +175,10 @@ def summarize_rq1(r, beta, label, extra, G_min=72):
     row = dict(scenario=label, reps=len(r), true_beta=beta, mean_b=r.b.mean(), bias=r.b.mean() - beta,
                sd_b=r.b.std(), mean_se_2way=r.se2.mean(), mean_se_map=r.se_map.mean(),
                mean_se_team=r.se_team.mean(),
-               reject_2way_t71=(z > c975).mean(), reject_2way_normal=(z > 1.96).mean(),
+               reject_2way_tG=(z > c975).mean(), reject_2way_normal=(z > 1.96).mean(),
                reject_map_only=(np.abs(r.b / r.se_map) > 1.96).mean(),
-               reject_team_only_t71=(np.abs(r.b / r.se_team) > c975).mean(),
-               coverage_2way_t71=((lo <= beta) & (beta <= hi)).mean(),
+               reject_team_only_tG=(np.abs(r.b / r.se_team) > c975).mean(),
+               coverage_2way_tG=((lo <= beta) & (beta <= hi)).mean(),
                coverage_2way_normal=((r.b - 1.96 * r.se2 <= beta) & (beta <= r.b + 1.96 * r.se2)).mean(),
                tost5_equiv=tost.mean())
     row.update(extra)
@@ -181,6 +186,8 @@ def summarize_rq1(r, beta, label, extra, G_min=72):
 
 
 def section_rq1(d, reps, rng):
+    global G_MIN
+    G_MIN = min(d.map_uid.nunique(), d.ct_slug.nunique())
     m = RQ1(d)
     rows = []
     t0 = time.time()
@@ -208,10 +215,10 @@ def section_rq1(d, reps, rng):
     print(wb, time.time() - t0)
     # power curve 0..5pp
     pw = tab[tab.scenario.str.startswith("power") | (tab.scenario == "null_sigma0.4")][
-        ["true_beta", "reject_2way_t71", "reject_2way_normal", "tost5_equiv", "coverage_2way_t71"]].sort_values("true_beta")
-    x, y = pw.true_beta.values, pw.reject_2way_t71.values
+        ["true_beta", "reject_2way_tG", "reject_2way_normal", "tost5_equiv", "coverage_2way_tG"]].sort_values("true_beta")
+    x, y = pw.true_beta.values, pw.reject_2way_tG.values
     mde = np.interp(0.8, y, x) if y.max() >= 0.8 else np.nan
-    pw.assign(MDE80_2way_t71=mde).to_csv(OUT / "rq1_power_curve.csv", index=False)
+    pw.assign(MDE80_2way_tG=mde).to_csv(OUT / "rq1_power_curve.csv", index=False)
     print("MDE80:", mde)
 
 
@@ -543,15 +550,92 @@ def section_rq3(d, reps, rng, folds=5, C=1.0, B=399, m_half=5.0, kappas=(0.0, 0.
     pd.DataFrame(summ).to_csv(OUT / "rq3_calibration.csv", index=False)
 
 
+# =============================================================== RQ3（与正式管线对齐，issue #4）
+RQ3A_PARTS = {**{k: (0.0, 50) for k in range(6)}, 6: (0.1, 100), 7: (0.2, 100), 8: (0.3, 100)}
+
+
+def section_rq3_aligned(d, part, rng, B=399):
+    """直接调用 rq3_predict.run_cv（10 折、内层 5 折选 C、训练折内交叉拟合 M1），与正式管线逐行相同。
+    part 0–5：零模型（M2 型生成过程）各 50 次；part 6/7/8：κ = 0.1/0.2/0.3 各 100 次。"""
+    import rq3_predict as r3
+    kappa, reps = RQ3A_PARTS[part]
+    d = d.sort_values(["half_id", "real_round"]).reset_index(drop=True)
+    N = len(d)
+    half = pd.factorize(d.half_id)[0]
+    tm = pd.factorize(d.ct_slug)[0]
+    nt, nh = tm.max() + 1, half.max() + 1
+    Xs = d[COVS].values.astype(float)
+    seqid = d.seq_id.values
+    same1 = np.r_[False, seqid[1:] == seqid[:-1]]
+    same2 = np.r_[False, False, seqid[2:] == seqid[:-2]] & same1 & np.r_[False, same1[:-1]]
+    # 与 section_rq3 相同的 M2 型生成过程（队伍比例需要真实 S，只在这里读一次）
+    S_real = load_main().set_index(["map_uid", "real_round"]).S_10
+    s_real = S_real.loc[list(zip(d.map_uid, d.real_round))].values
+    tk, tn = np.bincount(tm, s_real, nt), np.bincount(tm, minlength=nt)
+    team_logit = logit((tk + 10 * s_real.mean()) / (tn + 10))
+    gamma_s = np.array([0.3, -0.2, 0.05, 0.0])
+    pos_idx = [np.where(d.seq_pos.values == k)[0] for k in range(d.seq_pos.max() + 1)]
+    f_out = OUT / f"rq3aligned_part{part}.csv"
+    rows = pd.read_csv(f_out).to_dict("records") if f_out.exists() else []   # 可断点续跑
+    t0 = time.time()
+    for rep in range(len(rows), reps):
+        rng = np.random.default_rng([SEED, 40 + part, rep])                  # 每次重复独立的种子
+        eta = team_logit[tm] + Xs @ gamma_s + rng.normal(0, 0.6, nh)[half]
+        if kappa == 0:
+            S = (rng.random(N) < expit(eta)).astype(float)
+        else:
+            S = np.zeros(N)
+            for k, idx in enumerate(pos_idx):
+                e_ = eta[idx] + (kappa * (2 * S[idx - 1] - 1) if k > 0 else 0)
+                S[idx] = rng.random(len(idx)) < expit(e_)
+        Y = (rng.random(N) < expit(rng.normal(0, 0.4, nh)[half] + Xs @ GAMMA_Y)).astype(float)
+        df = d.copy()
+        df["S_10"] = S.astype(int)
+        df["Y"] = Y.astype(int)
+        df["S_lag1"] = np.where(same1, np.r_[np.nan, S[:-1]], np.nan)
+        df["S_lag2"] = np.where(same2, np.r_[np.nan, np.nan, S[:-2]], np.nan)
+        df["Y_lag1"] = np.where(same1, np.r_[np.nan, Y[:-1]], np.nan)
+        df["n_prev"], df["s_prev"] = r3.running_counts(df)
+        P, meta = r3.run_cv(df, "map_uid", "sim", verbose=False)
+        y = df.S_10.values
+        est, lo, hi, p, bs = r3.boot_skill(r3.ll_vec(y, P["M2"]), r3.ll_vec(y, P["M3"]), df.map_uid.values,
+                                           int(rng.integers(1 << 30)), nboot=B)
+        rows.append(dict(part=part, kappa=kappa, rep=rep, LLS=est, lo=lo, hi=hi, p_one_sided=p,
+                         C_M3_median=float(meta.C_M3.median())))
+        if rep % 10 == 0:
+            print(part, rows[-1], round(time.time() - t0), flush=True)
+        pd.DataFrame(rows).to_csv(f_out, index=False)
+
+
+def summarize_rq3_aligned():
+    fs = sorted(OUT.glob("rq3aligned_part*.csv"))
+    if not fs:
+        return None
+    r = pd.concat([pd.read_csv(f) for f in fs])
+    out = []
+    for kappa, g in r.groupby("kappa"):
+        k = int((g.p_one_sided < 0.05).sum())
+        lo, hi = binom_ci(k, len(g))
+        mu = g.LLS.mean()
+        out.append(dict(scenario=("null_M2_dgp" if kappa == 0 else f"lag_kappa{kappa}") + "_aligned",
+                        kappa=kappa, reps=len(g), folds=10, C="inner 5-fold CV", boot=399,
+                        mean_LLS=mu, sd_LLS=g.LLS.std(), reject=k / len(g), ci_lo=lo, ci_hi=hi,
+                        coverage_of_0_two_sided=((g.lo <= 0) & (0 <= g.hi)).mean(),
+                        coverage_of_true_ELLS=((g.lo <= mu) & (mu <= g.hi)).mean(),
+                        median_C_M3=g.C_M3_median.median()))
+    out = pd.DataFrame(out)
+    out.to_csv(OUT / "rq3_calibration_aligned.csv", index=False)
+    print(out.to_string())
+    return out
+
+
 # =============================================================== plots
 def section_plots():
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    from plotstyle import plt, C as PC, W169, save
     pts = []
     q1 = pd.read_csv(OUT / "rq1_calibration.csv")
     for r in q1[q1.true_beta == 0].itertuples():
-        pts.append((f"RQ1 {r.scenario} [2-way, t71]", r.reject_2way_t71, r.reps))
+        pts.append((f"RQ1 {r.scenario} [2-way, t(G-1)]", r.reject_2way_tG, r.reps))
     for r in q1[(q1.true_beta == 0) & (q1.model == "FE")].itertuples():
         pts.append((f"RQ1 {r.scenario} [2-way, normal ref]", r.reject_2way_normal, r.reps))
     q1n = q1[q1.scenario == "null_sigma0.4"].iloc[0]
@@ -572,52 +656,90 @@ def section_plots():
     if (OUT / "rq3_calibration.csv").exists():
         r = pd.read_csv(OUT / "rq3_calibration.csv").iloc[0]
         pts.append(("RQ3 LLS>0 one-sided (null, 5-fold, C=1)", r.reject, r.reps))
+    ra = summarize_rq3_aligned()
+    if ra is not None:
+        r = ra[ra.kappa == 0].iloc[0]
+        pts.append(("RQ3 LLS>0 one-sided (null, aligned: 10-fold + inner CV)", r.reject, r.reps))
     T = pd.DataFrame(pts, columns=["test", "type1", "reps"])
     T["lo"], T["hi"] = binom_ci(T.type1 * T.reps, T.reps)
     T["in_band"] = T.type1.between(LO, HI)
     T.to_csv(OUT / "type1_summary.csv", index=False)
-    fig, ax = plt.subplots(figsize=(8, 0.38 * len(T) + 1.5))
-    yy = np.arange(len(T))[::-1]
-    ax.axvspan(LO, HI, color="tab:green", alpha=0.18, label="[0.035, 0.065]")
-    ax.axvline(0.05, color="k", lw=0.8)
-    col = np.where(T.in_band, "tab:blue", "tab:red")
-    ax.errorbar(T.type1, yy, xerr=[T.type1 - T.lo, T.hi - T.type1], fmt="none", ecolor="0.5")
-    ax.scatter(T.type1, yy, c=col, zorder=3)
-    ax.set_yticks(yy); ax.set_yticklabels(T.test, fontsize=8)
-    ax.set_xscale("symlog", linthresh=0.1); ax.set_xlim(0, 1.05)
-    ax.set_xlabel("empirical rejection rate, alpha=0.05 (red = outside band)")
-    ax.legend(loc="lower right", fontsize=8)
-    fig.tight_layout(); fig.savefig(OUT / "type1_dotplot.png", dpi=130); plt.close(fig)
+
+    # 精简版（汇报用）：每类检验一行，英文标签；“预期失败”的反面对照单独标色
+    pick = [("RQ1 null_sigma0.4 [2-way, t(G-1)]", "RQ1  half FE + 2-way cluster (primary)", "use"),
+            ("RQ1 confound_rho0.6_FE [2-way, t(G-1)]", "RQ1  same, strong team-style confounding", "use"),
+            ("RQ1 WCB team (Webb)", "RQ1  wild cluster bootstrap by team", "use"),
+            ("RQ1 confound_rho0.6_pooled [2-way, t(G-1)]", "RQ1  no half FE, strong confounding", "control"),
+            ("RQ2 null_iid_seq_x_econ2_stratperm_absZ", "RQ2  within-economy permutation (primary)", "use"),
+            ("RQ2 econcycle_logOR2.0_stratperm_absZ", "RQ2  same, strong economy cycles", "use"),
+            ("RQ2 econcycle_logOR2.0_unstratperm", "RQ2  ignoring economy, strong cycles", "control"),
+            ("RQ2b lose_shift_beta0.0_rho0.0 [map bootstrap CI, as pre-registered]",
+             "RQ2b pre-registered bootstrap (dropped)", "dropped"),
+            ("RQ2b lose_shift_perm_beta0.0_rho0.0 [stratified perm, fix]", "RQ2b permutation version (used)", "use"),
+            ("RQ3 LLS>0 one-sided (null, aligned: 10-fold + inner CV)", "RQ3  one-sided skill test (conservative)",
+             "use")]
+    S = pd.DataFrame([dict(label=lab, kind=k, **T.set_index("test").loc[t][["type1", "lo", "hi"]].to_dict())
+                      for t, lab, k in pick if t in set(T.test)])
+    fig, ax = plt.subplots(figsize=W169)
+    yy = np.arange(len(S))[::-1]
+    x = lambda v: np.maximum(v, 0.003)  # noqa: E731  对数轴下 0 画在 0.003 处
+    ax.axvspan(LO, HI, color=PC["band"], label="acceptable 0.035–0.065")
+    ax.axvline(0.05, color=PC["ink"], lw=0.8)
+    col = {"use": PC["B"], "control": PC["grey"], "dropped": PC["A"]}
+    ax.errorbar(x(S.type1), yy, xerr=[x(S.type1) - x(S.lo), x(S.hi) - x(S.type1)], fmt="none", ecolor=PC["mute"])
+    ax.scatter(x(S.type1), yy, c=[col[k] for k in S.kind], s=110, zorder=3)
+    for yi, v in zip(yy, S.type1):
+        ax.annotate(f"{v:.3f}", (x(v), yi), xytext=(0, 11), textcoords="offset points", fontsize=12,
+                    color=PC["mute"], ha="center")
+    ax.set_xscale("log"); ax.set_xlim(0.0025, 1.4)
+    ax.set_xticks([0.003, 0.01, 0.05, 0.2, 1], ["0", "0.01", "0.05", "0.2", "1"])
+    ax.set_yticks(yy, S.label, fontsize=13)
+    ax.set_xlabel("False-positive rate under the null (α = 0.05), simulated on the real data structure")
+    from matplotlib.lines import Line2D
+    ax.legend(handles=[Line2D([], [], marker="o", ls="", color=v, ms=10, label=k_) for k_, v in
+                       (("test used", col["use"]), ("negative control (expected to fail)", col["control"]),
+                        ("pre-registered, failed and replaced", col["dropped"]))],
+              loc="lower right", fontsize=12, frameon=False)
+    ax.set_title("Calibration: no test we report over-rejects; negative controls fail as they should", fontsize=16)
+    fig.tight_layout(); save(fig, OUT / "type1_dotplot.png")
+
     # power curves
-    fig, axs = plt.subplots(1, 3, figsize=(16, 4))
+    fig, axs = plt.subplots(1, 3, figsize=W169)
     p1 = pd.read_csv(OUT / "rq1_power_curve.csv")
-    axs[0].plot(p1.true_beta * 100, p1.reject_2way_t71, "o-", label="reject H1 (2-way cluster, t71)")
-    axs[0].plot(p1.true_beta * 100, p1.tost5_equiv, "s--", label="TOST(±5pp) equivalent")
-    axs[0].axhline(0.8, ls=":", c="k"); axs[0].axhline(0.05, ls=":", c="0.6")
-    mde = p1.MDE80_2way_t71.iloc[0]
+    axs[0].plot(p1.true_beta * 100, p1.reject_2way_tG, "o-", color=PC["B"], lw=2, label="reject H1")
+    axs[0].plot(p1.true_beta * 100, p1.tost5_equiv, "s--", color=PC["T"], lw=2, label="declared equivalent (±5 pp)")
+    axs[0].axhline(0.8, ls=":", c=PC["ink"]); axs[0].axhline(0.05, ls=":", c=PC["grey"])
+    mde = p1.MDE80_2way_tG.iloc[0]
     if np.isfinite(mde):
-        axs[0].axvline(mde * 100, ls=":", c="tab:red")
-        axs[0].text(mde * 100 + 0.1, 0.5, f"MDE80={mde*100:.2f}pp", color="tab:red")
-    axs[0].set_xlabel("true within-half win-rate difference (pp)"); axs[0].set_ylabel("probability")
-    axs[0].set_title("RQ1: FE-LPM, sigma_half=0.4, sigma_team=0.2"); axs[0].legend(fontsize=8)
+        axs[0].axvline(mde * 100, ls=":", c=PC["A"])
+        axs[0].text(mde * 100 + 0.1, 0.45, f"MDE80 = {mde*100:.1f} pp", color=PC["A"], fontsize=13)
+    axs[0].set_xlabel("True win-rate gap (pp)"); axs[0].set_ylabel("Probability")
+    axs[0].set_title("RQ1 equal payoffs", fontsize=15); axs[0].legend(fontsize=11, frameon=False)
     p2 = pd.concat([pd.read_csv(OUT / f"rq2_part_{p}.csv") for p in ("power_a", "power_b")]).sort_values("delta")
     p2.to_csv(OUT / "rq2_power_curve.csv", index=False)
-    axs[1].plot(p2.delta * 100, p2.reject, "o-")
-    axs[1].axhline(0.8, ls=":", c="k"); axs[1].axhline(0.05, ls=":", c="0.6")
-    axs[1].set_xlabel("Markov switch-probability deviation delta (pp)"); axs[1].set_ylabel("power")
-    axs[1].set_title("RQ2: econ2-stratified within-sequence permutation runs test")
+    axs[1].plot(p2.delta * 100, p2.reject, "o-", color=PC["B"], lw=2)
+    axs[1].axhline(0.8, ls=":", c=PC["ink"]); axs[1].axhline(0.05, ls=":", c=PC["grey"])
+    axs[1].set_xlabel("True change in switch probability (pp)"); axs[1].set_ylabel("Power")
+    axs[1].set_title("RQ2 serial independence", fontsize=15)
+    if ra is not None:
+        axs[2].plot(ra.kappa, ra.reject, "o-", color=PC["B"], lw=2, label="aligned with real pipeline")
     if (OUT / "rq3_calibration.csv").exists():
         p3 = pd.read_csv(OUT / "rq3_calibration.csv").sort_values("kappa")
-        axs[2].plot(p3.kappa, p3.reject, "o-")
-        axs[2].axhline(0.8, ls=":", c="k"); axs[2].axhline(0.05, ls=":", c="0.6")
-        axs[2].set_xlabel("lag effect kappa: logit += kappa*(2*S_{t-1}-1)"); axs[2].set_ylabel("power")
-        axs[2].set_title("RQ3: one-sided LLS(M3 vs M2)>0, 5-fold map CV")
-    fig.tight_layout(); fig.savefig(OUT / "power_curves.png", dpi=130); plt.close(fig)
+        axs[2].plot(p3.kappa, p3.reject, "s--", color=PC["grey"], lw=1.5, label="earlier light version")
+    axs[2].axhline(0.8, ls=":", c=PC["ink"]); axs[2].axhline(0.05, ls=":", c=PC["grey"])
+    axs[2].set_xlabel("True dependence on last setup κ (logit)"); axs[2].set_ylabel("Power")
+    axs[2].set_title("RQ3 excess predictability", fontsize=15); axs[2].legend(fontsize=11, frameon=False)
+    fig.suptitle("Power of each test on the real data structure", fontsize=17, fontweight="bold", x=0.01, ha="left")
+    fig.tight_layout(); save(fig, OUT / "power_curves.png")
     # coverage table
-    cov = [dict(target="RQ1 beta1 (2-way CI, t71)", true=r.true_beta, reps=r.reps, coverage=r.coverage_2way_t71)
+    cov = [dict(target="RQ1 beta1 (2-way CI, t(G-1))", true=r.true_beta, reps=r.reps, coverage=r.coverage_2way_tG)
            for r in q1[q1.scenario.str.startswith(("null_sigma", "power"))].itertuples()]
     for r in pd.read_csv(OUT / "rq2b_lose_shift_calibration.csv").itertuples():
         cov.append(dict(target=f"RQ2b Delta_MH ({r.scenario})", true=0.0, reps=r.reps, coverage=r.coverage_of_0))
+    if ra is not None:
+        for r in ra.itertuples():
+            cov.append(dict(target=f"RQ3 LLS CI covers E[LLS] (aligned, kappa={r.kappa})", true=r.mean_LLS,
+                            reps=r.reps, coverage=r.coverage_of_true_ELLS))
     if (OUT / "rq3_calibration.csv").exists():
         for r in pd.read_csv(OUT / "rq3_calibration.csv").itertuples():
             cov.append(dict(target=f"RQ3 LLS CI covers E[LLS] (kappa={r.kappa})", true=r.mean_LLS, reps=r.reps,
@@ -633,7 +755,7 @@ def section_plots():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("section", choices=["rq1", "rq2", "rq3", "plots"])
+    ap.add_argument("section", choices=["rq1", "rq2", "rq3", "rq3aligned", "plots"])
     ap.add_argument("--reps", type=int, default=1000)
     ap.add_argument("--power-reps", type=int, default=500)
     ap.add_argument("--perms", type=int, default=999)
@@ -641,7 +763,9 @@ def main():
     ap.add_argument("--part", default="null", help="rq2: null|econ1|econ2|power_a|power_b|mh|mhperm0..3")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    offs = {"rq1": 1, "rq2": 2, "rq3": 3, "plots": 0}[a.section]
+    offs = {"rq1": 1, "rq2": 2, "rq3": 3, "rq3aligned": 40, "plots": 0}[a.section]
+    if a.section == "rq3aligned":
+        offs = 40 + int(a.part)
     if a.section == "rq2":
         offs = 20 + ["null", "econ1", "econ2", "power_a", "power_b", "mh",
                      "mhperm0", "mhperm1", "mhperm2", "mhperm3"].index(a.part)
@@ -653,6 +777,9 @@ def main():
         section_rq1(d, a.reps, rng)
     elif a.section == "rq2":
         section_rq2(d, a.reps, rng, a.part, B=a.perms, power_reps=a.power_reps)
+    elif a.section == "rq3aligned":
+        section_rq3_aligned(d, int(a.part), rng)
+        summarize_rq3_aligned()
     else:
         section_rq3(d, a.reps, rng)
 

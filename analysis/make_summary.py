@@ -12,9 +12,6 @@ import json
 import sys
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pyarrow.dataset as ds
@@ -26,12 +23,7 @@ RES = ROOT / "results"
 OUT = RES / "summary"
 OUT.mkdir(parents=True, exist_ok=True)
 
-for f in ["Noto Sans CJK SC", "Noto Sans CJK JP", "WenQuanYi Zen Hei", "PingFang SC", "Heiti SC", "Arial Unicode MS"]:
-    from matplotlib import font_manager
-    if any(f in x.name for x in font_manager.fontManager.ttflist):
-        plt.rcParams["font.sans-serif"] = [f, "DejaVu Sans"]
-        break
-plt.rcParams.update({"font.size": 13, "axes.unicode_minus": False, "axes.spines.top": False, "axes.spines.right": False})
+from plotstyle import plt, C as PC, W169, W169_HALF, save  # noqa: E402
 C_A, C_B, C_GREY = "#C0504D", "#1F4E79", "#9AA5B1"
 
 
@@ -68,7 +60,7 @@ def key_numbers(d):
     h2 = pd.read_csv(RES / "rq2/h2_primary.csv", index_col=0)["value"]
     h2rob = pd.read_csv(RES / "rq2/h2_robustness.csv")
     e = pd.read_csv(RES / "rq2/rq2e_tagnet_compare.csv", index_col=0)["value"]
-    b = json.load(open(RES / "rq2/rq2b_permutation.json"))
+    b = json.load(open(RES / "rq2/rq2b_permutation.json", encoding="utf-8"))
     mc = pd.read_csv(RES / "rq3/model_comparison.csv")
     mm = pd.read_csv(RES / "rq3/model_metrics.csv")
     kap = pd.read_csv(RES / "e1/kappa_stability.csv")
@@ -87,9 +79,9 @@ def key_numbers(d):
                  "transitions": int(((d.seq_len >= 2) & (d.seq_pos > 0)).sum())},
         "H1": {"beta_pp": f(r1.beta_pp), "ci95": [f(r1.ci95_lo), f(r1.ci95_hi)], "ci90": [f(r1.ci90_lo), f(r1.ci90_hi)],
                "p": f(r1.p), "p_holm": f(p_holm[0]), "tost5_p": float(r1.tost5_p), "tost5_equiv": bool(r1.tost5_equiv),
-               "wcb_p": f(r1.wcr_p), "n": int(r1.n), "mde80_calibrated_pp": f(100 * p1pc.MDE80_2way_t71.iloc[0])},
+               "wcb_p": f(r1.wcr_p), "n": int(r1.n), "mde80_calibrated_pp": f(100 * p1pc.MDE80_2way_tG.iloc[0])},
         "H2": {"Z": f(h2["Z"]), "p": f(h2["p_perm_strat"]), "p_eqtail": f(h2["p_perm_strat_eqtail"]),
-               "p_holm": f(p_holm[1]), "switch_obs": f(h2["switch_rate_obs"]), "switch_null": f(h2["switch_rate_null_strat_analytic"]),
+               "p_centered": f(h2["p_perm_strat_centered"]), "p_holm": f(p_holm[1]), "switch_obs": f(h2["switch_rate_obs"]), "switch_null": f(h2["switch_rate_null_strat_analytic"]),
                "effect_pp": f(h2["effect_pp"]), "effect_ci": [f(h2["effect_pp_lo"]), f(h2["effect_pp_hi"])]},
         "H3": {"LLS_pct": f(100 * h3.LLS), "ci_pct": [f(100 * h3.LLS_lo95), f(100 * h3.LLS_hi95)],
                "p": f(h3.p_one_sided_boot), "p_holm": f(p_holm[2])},
@@ -113,16 +105,17 @@ def key_numbers(d):
 
 def fig_sample_flow(k):
     fl = k["sample_flow"]
-    labels = ["Dust2 全部回合", "比分合法", "10 秒有位置", "存活 CT ≥ 4", "剔除手枪局\n(主样本)"]
+    labels = ["All Dust2 rounds", "Valid score", "Positions at 10 s", "≥ 4 CTs alive", "Drop pistol rounds\n(main sample)"]
     vals = list(fl.values())
-    fig, ax = plt.subplots(figsize=(9, 3.6))
-    ax.barh(labels[::-1], vals[::-1], color=[C_B] + [C_GREY] * 4)
+    fig, ax = plt.subplots(figsize=(13.33, 4.5))
+    ax.barh(labels[::-1], vals[::-1], color=[PC["B"]] + [PC["light"]] * 4)
     for i, v in enumerate(vals[::-1]):
-        ax.text(v + 150, i, f"{v:,}", va="center", fontsize=12)
+        ax.text(v + 150, i, f"{v:,}", va="center", fontsize=14)
     ax.set_xlim(0, max(vals) * 1.15)
-    ax.set_xlabel("回合数")
-    ax.set_title(f"样本流：{k['main']['maps']} 张地图 · {k['main']['seq']:,} 条序列 · {k['main']['transitions']:,} 次转移", fontsize=13)
-    fig.tight_layout(); fig.savefig(OUT / "fig_sample_flow.png", dpi=200); plt.close(fig)
+    ax.set_xlabel("Rounds")
+    ax.set_title(f"Sample: {k['main']['maps']} maps · {k['main']['teams']} teams · {k['main']['seq']:,} sequences · "
+                 f"{k['main']['transitions']:,} transitions", fontsize=16)
+    fig.tight_layout(); save(fig, OUT / "fig_sample_flow.png")
 
 
 def ct_positions():
@@ -131,64 +124,135 @@ def ct_positions():
     ).to_pandas()[["map_uid", "real_round", "X", "Y", "place", "alive"]]
 
 
+LABEL_PLACES = {"LongA", "BombsiteA", "ShortStairs", "Catwalk", "MidDoors", "BombsiteB", "BDoors", "LowerTunnel",
+                "CTSpawn", "UnderA", "Hole", "UpperTunnel"}
+
+
 def fig_setups(d, pos):
-    pc = pd.read_parquet(CLEAN / "place_centers.parquet")
-    pc = pc[pc.map_name == "de_dust2"]
+    """A 侧重 / B 侧重各三个真实回合，底图为官方 Dust2 小地图。"""
+    from plotstyle import draw_radar, radar_xy
     rng = np.random.default_rng(SEED)
-    fig, axes = plt.subplots(1, 2, figsize=(12, 6))
-    bg = pos[pos.alive].sample(60000, random_state=SEED)
-    for ax, s, name, col in [(axes[0], 0, "A 侧重（B 区 ≤ 1 人）", C_A), (axes[1], 1, "B 侧重（B 区 ≥ 2 人）", C_B)]:
-        ax.hexbin(bg.X, bg.Y, gridsize=70, cmap="Greys", bins="log", mincnt=1, alpha=0.55)
-        x0, x1, y0, y1 = bg.X.min(), bg.X.max(), bg.Y.min(), bg.Y.max()
-        for _, p in pc.iterrows():
-            if p.n > 2000 and x0 <= p.X <= x1 and y0 <= p.Y <= y1:
-                ax.text(p.X, p.Y, p.place, fontsize=7.5, color="#555", ha="center", clip_on=True)
-        ax.set_xlim(x0 - 100, x1 + 100); ax.set_ylim(y0 - 100, y1 + 100)
+    fig, axes = plt.subplots(1, 2, figsize=(13.33, 6.0))
+    for ax, s, name, col in [(axes[0], 0, "A-heavy (≤ 1 CT in B area)", PC["A"]),
+                             (axes[1], 1, "B-heavy (≥ 2 CTs in B area)", PC["B"])]:
+        draw_radar(ax, crop=(30, 1000, 15, 760))
         ids = d[(d.S_10 == s) & (d.alive_10 == 5)].sample(3, random_state=int(rng.integers(1e6)))
         for j, (_, row) in enumerate(ids.iterrows()):
             q = pos[(pos.map_uid == row.map_uid) & (pos.real_round == row.real_round) & pos.alive]
-            ax.scatter(q.X, q.Y, s=90, color=col, edgecolor="white", lw=1.2, marker="osD"[j], zorder=3,
-                       label=f"{row.ct_slug} r{row.real_round}")
-        ax.set_title(name, color=col, fontsize=14)
-        ax.set_aspect("equal"); ax.set_xticks([]); ax.set_yticks([])
-        ax.legend(loc="lower left", fontsize=9, frameon=False)
-    fig.suptitle("冻结结束后 10 秒的 CT 位置（灰色底图 = 全部回合 CT 位置密度）", fontsize=13)
-    fig.tight_layout(); fig.savefig(OUT / "fig_setup_examples.png", dpi=200); plt.close(fig)
+            x, y = radar_xy(q.X.values, q.Y.values)
+            ax.scatter(x, y, s=150, color=col, edgecolor="white", lw=1.8, marker="osD"[j], zorder=3,
+                       label=f"{row.ct_slug}, round {row.real_round}")
+        ax.set_title(name, color=col, fontsize=17)
+        ax.legend(loc="lower left", fontsize=11, framealpha=0.9)
+    fig.suptitle("CT positions 10 s after freeze time (official Dust2 overview)", fontsize=17,
+                 fontweight="bold", x=0.01, ha="left")
+    fig.tight_layout(); save(fig, OUT / "fig_setup_examples.png")
 
 
 def fig_overview(k):
     h1, h2, h3 = k["H1"], k["H2"], k["H3"]
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4.6), constrained_layout=True)
+    fig, axes = plt.subplots(1, 3, figsize=W169)
     ax = axes[0]
-    ax.axvspan(-5, 5, color="#C6E0B4", alpha=0.7)
+    ax.axvspan(-5, 5, color=PC["band"])
     ax.errorbar([h1["beta_pp"]], [0], xerr=[[h1["beta_pp"] - h1["ci95"][0]], [h1["ci95"][1] - h1["beta_pp"]]],
-                fmt="o", color=C_B, capsize=6, ms=9)
-    ax.axvline(0, color="k", lw=0.8); ax.set_xlim(-8, 8); ax.set_ylim(-1, 1); ax.set_yticks([])
-    ax.text(0, 0.6, "绿色 = 等价带 ±5pp", ha="center", fontsize=10, color="#3A6B35")
-    ax.set_title(f"RQ1 等收益\nβ1 = {h1['beta_pp']:+.2f}pp，Holm p = {h1['p_holm']:.2f}", fontsize=12)
-    ax.set_xlabel("B 侧重 − A 侧重 的 CT 胜率差（pp）")
+                fmt="o", color=PC["B"], capsize=8, ms=12, lw=3)
+    ax.axvline(0, color=PC["ink"], lw=0.8, ls=":"); ax.set_xlim(-8, 8); ax.set_ylim(-1, 1); ax.set_yticks([])
+    ax.text(0, 0.6, "green = ±5 pp equivalence band", ha="center", fontsize=12, color=PC["ok"])
+    ax.set_title(f"Equal payoffs?  Yes\ngap {h1['beta_pp']:+.2f} pp, Holm p = {h1['p_holm']:.2f}", fontsize=16)
+    ax.set_xlabel("Win-rate gap, B-heavy − A-heavy (pp)")
     ax = axes[1]
     lo, hi = h2["effect_ci"]
     ax.axvspan(-1.6, 1.6, color="#EFEFEF")
-    ax.errorbar([h2["effect_pp"]], [0], xerr=[[h2["effect_pp"] - lo], [hi - h2["effect_pp"]]], fmt="o", color=C_A, capsize=6, ms=9)
-    ax.axvline(0, color="k", lw=0.8); ax.set_xlim(-4, 4); ax.set_ylim(-1, 1); ax.set_yticks([])
-    ax.text(0, 0.6, "灰色 = 80% 功效 MDE ±1.6pp", ha="center", fontsize=10, color="#666")
-    ax.set_title(f"RQ2 序列独立\n超额切换 = {h2['effect_pp']:+.2f}pp，Holm p = {h2['p_holm']:.2f}", fontsize=12)
-    ax.set_xlabel("观测切换率 − 独立期望（pp）")
+    ax.errorbar([h2["effect_pp"]], [0], xerr=[[h2["effect_pp"] - lo], [hi - h2["effect_pp"]]], fmt="o", color=PC["A"],
+                capsize=8, ms=12, lw=3)
+    ax.axvline(0, color=PC["ink"], lw=0.8, ls=":"); ax.set_xlim(-4, 4); ax.set_ylim(-1, 1); ax.set_yticks([])
+    ax.text(0, 0.6, "grey = detectable with 80% power", ha="center", fontsize=12, color=PC["mute"])
+    ax.set_title(f"Serially independent?  Nearly\nexcess switching {h2['effect_pp']:+.2f} pp, Holm p = {h2['p_holm']:.2f}",
+                 fontsize=16)
+    ax.set_xlabel("Observed − expected switch rate (pp)")
     ax = axes[2]
     m = {r["comparison"]: r for r in k["RQ3_comparisons"] if r["cv"] == "map_10fold"}
-    rows = [("队伍比例 vs 全局 (M1/M0)", m["M1 vs M0"], C_GREY), ("+状态与本场倾向 (M2/M1)", m["M2 vs M1"], C_GREY),
-            ("+近期历史 (M3/M2) = H3", m["M3 vs M2"], "#7F6000")]
+    rows = [("team habit", m["M1 vs M0"], PC["grey"]), ("+ economy &\nthis-map tendency", m["M2 vs M1"], PC["grey"]),
+            ("+ recent history\n(tested)", m["M3 vs M2"], PC["T"])]
     for i, (lab, r, c) in enumerate(rows):
         y = 2 - i
         ax.errorbar([100 * r["LLS"]], [y], xerr=[[100 * (r["LLS"] - r["LLS_lo95"])], [100 * (r["LLS_hi95"] - r["LLS"])]],
-                    fmt="o", color=c, capsize=5, ms=8)
-    ax.set_yticks([2, 1, 0]); ax.set_yticklabels([r[0] for r in rows], fontsize=10)
-    ax.axvline(0, color="k", lw=0.8); ax.set_xlim(-0.3, 1.5); ax.set_ylim(-0.6, 2.6)
-    ax.set_title(f"RQ3 超额可预测性\nLLS = {h3['LLS_pct']:.3f}%，Holm p = {h3['p_holm']:.2f}", fontsize=12)
-    ax.set_xlabel("log-loss 技能分（%）")
-    fig.suptitle("三个主假设均未被拒绝：职业 CT 站位与 minimax 预测一致", fontsize=14)
-    fig.savefig(OUT / "fig_overview.png", dpi=200); plt.close(fig)
+                    fmt="o", color=c, capsize=6, ms=10, lw=2.5)
+    ax.set_yticks([2, 1, 0], [r[0] for r in rows], fontsize=13)
+    ax.axvline(0, color=PC["ink"], lw=0.8, ls=":"); ax.set_xlim(-0.3, 1.5); ax.set_ylim(-0.6, 2.6)
+    ax.set_title(f"Exploitable from history?  No\nskill {h3['LLS_pct']:.3f}%, Holm p = {h3['p_holm']:.2f}", fontsize=16)
+    ax.set_xlabel("Log-loss skill (%)")
+    fig.suptitle("All three minimax predictions survive on 763 professional Dust2 maps", fontsize=18,
+                 fontweight="bold", x=0.01, ha="left")
+    fig.tight_layout(); save(fig, OUT / "fig_overview.png")
+
+
+def fig_rq2e(k, d):
+    """高光图 (a)：TAGNet 报告的“上一回合胜负 → 站位”关联，控制经济后消失。"""
+    e = k["RQ2e"]
+    dd = d[d.Y_lag1.notna()]
+    by = dd.groupby(["econ2", "Y_lag1"]).S_10.mean().unstack()
+    fig, axs = plt.subplots(1, 2, figsize=W169, gridspec_kw={"width_ratios": [1, 1.3]})
+    ax = axs[0]
+    v = [e["P_B_after_loss"], e["P_B_after_win"]]
+    ax.bar([0, 1], [100 * x for x in v], color=[PC["grey"], PC["B"]], width=0.6)
+    for i, x in enumerate(v):
+        ax.text(i, 100 * x + 1, f"{100*x:.1f}%", ha="center", fontsize=16, fontweight="bold")
+    ax.set_xticks([0, 1], ["after CT loss", "after CT win"])
+    ax.set_ylim(0, 60); ax.set_ylabel("B-heavy share (%)")
+    ax.set_title(f"Raw: looks history-driven\nχ² = {e['chi2']:.1f}, p < 10⁻¹²", fontsize=16)
+    ax = axs[1]
+    import statsmodels.api as sm
+    g = pd.factorize(dd.map_uid)[0]
+    specs = [("No controls", ["Y_lag1"]), ("+ CT & T equipment", ["Y_lag1", "ct_eq_z", "t_eq_z"]),
+             ("+ equipment & score\n(TAGNet re-test)", ["Y_lag1", "ct_eq_z", "t_eq_z", "score_diff"])]
+    for i, (lab, cols) in enumerate(specs):
+        m = sm.Logit(dd.S_10.astype(float), sm.add_constant(dd[cols].astype(float))).fit(
+            disp=0, cov_type="cluster", cov_kwds={"groups": g})
+        orr, (lo, hi) = np.exp(m.params["Y_lag1"]), np.exp(m.conf_int().loc["Y_lag1"])
+        y = 2 - i
+        ax.errorbar([orr], [y], xerr=[[orr - lo], [hi - orr]], fmt="o", ms=12, capsize=7, lw=3,
+                    color=PC["B"] if i == 0 else PC["ok"])
+        ax.text(hi + 0.02, y, f"OR {orr:.2f}  (p = {m.pvalues['Y_lag1']:.1g})", va="center", fontsize=14)
+    ax.axvline(1, color=PC["ink"], ls=":", lw=1)
+    ax.set_yticks([2, 1, 0], [s_[0] for s_ in specs], fontsize=14)
+    ax.set_ylim(-0.6, 2.6); ax.set_xlim(0.85, 1.75)
+    ax.set_xlabel("Odds ratio of B-heavy, after win vs. after loss (95% CI)")
+    ax.set_title("Controlling for the economy removes it", fontsize=16)
+    fig.suptitle("The 'history effect' reported by TAGNet is economy confounding", fontsize=18,
+                 fontweight="bold", x=0.01, ha="left")
+    fig.tight_layout(); save(fig, OUT / "fig_rq2e_confounding.png")
+
+
+def fig_rq4(k, d):
+    """高光图 (b)：T 方响应的是 CT 当回合的实际站位，而不是可从历史预测的部分。"""
+    q = pd.read_csv(RES / "rq3/rq4_quintiles.csv")
+    if "pB.1" in q.columns:                       # 第一列是分位编号（同名 pB），真正的平均预测概率在 pB.1
+        q["pB"] = q["pB.1"]
+    txt = k["RQ4_text"]
+    import re
+    p_pred = float(re.search(r"pB\(M3 OOF\): pB: b=[-\d.]+ \(SE [\d.]+, p=([\d.]+)\)", txt).group(1))
+    pl = d[d.plant_site.isin(["A", "B"])]
+    shareA = pl.groupby("S_10").plant_site.apply(lambda s_: (s_ == "A").mean())
+    fig, axs = plt.subplots(1, 2, figsize=W169, gridspec_kw={"width_ratios": [1.4, 1]})
+    ax = axs[0]
+    ax.bar(np.arange(len(q)), 100 * q.share_A, color=PC["T"], width=0.6)
+    for i, r in q.iterrows():
+        ax.text(i, 100 * r.share_A + 0.6, f"{100*r.share_A:.0f}%", ha="center", fontsize=14)
+    ax.set_xticks(np.arange(len(q)), [f"{100*v:.0f}%" for v in q.pB])
+    ax.set_xlabel("Pre-round predicted P(CT B-heavy), by quintile")
+    ax.set_ylabel("T plants at A (%)"); ax.set_ylim(40, 65)
+    ax.set_title(f"T does not exploit the predictable part\n(p = {p_pred:.2f})", fontsize=16)
+    ax = axs[1]
+    ax.bar([0, 1], [100 * shareA[0], 100 * shareA[1]], color=[PC["A"], PC["B"]], width=0.6)
+    for i, v in enumerate([shareA[0], shareA[1]]):
+        ax.text(i, 100 * v + 0.6, f"{100*v:.1f}%", ha="center", fontsize=16, fontweight="bold")
+    ax.set_xticks([0, 1], ["CT actually A-heavy", "CT actually B-heavy"])
+    ax.set_ylim(40, 65)
+    ax.set_title("…but reacts to the setup it sees\n(p < 10⁻⁴)", fontsize=16)
+    fig.suptitle("Do terrorists exploit CT predictability? Only in-round reaction (planted rounds, n = "
+                 f"{len(pl):,})", fontsize=17, fontweight="bold", x=0.01, ha="left")
+    fig.tight_layout(); save(fig, OUT / "fig_rq4_response.png")
 
 
 def web_data(d, pos, k):
@@ -203,7 +267,7 @@ def web_data(d, pos, k):
                    "score_diff", "plant_site"]].copy()
     rounds["plant_site"] = rounds.plant_site.fillna("")
     rounds["key"] = rounds.map_uid + "|" + rounds.real_round.astype(str)
-    bg = pos.sample(20000, random_state=SEED)[["X", "Y"]].round(0).values.tolist()
+    # 网页底图改用官方小地图（assets/radar），不再内嵌位置点云
     pc = pd.read_parquet(CLEAN / "place_centers.parquet")
     pc = pc[(pc.map_name == "de_dust2") & (pc.n > 2000)][["place", "X", "Y"]].round(0).values.tolist()
     by_year = d.groupby("year").agg(rounds=("Y", "size"), maps=("map_uid", "nunique"), B_share=("S_10", "mean"),
@@ -212,6 +276,8 @@ def web_data(d, pos, k):
     null = np.load(RES / "rq2/h2_null_strat.npy")
     cnt, edges = np.histogram(null, bins=48)
     q = pd.read_csv(RES / "rq3/rq4_quintiles.csv")
+    if "pB.1" in q.columns:                       # 第一列是分位编号（同名 pB），真正的平均预测概率在 pB.1
+        q["pB"] = q["pB.1"]
     q.columns = ["q", "pB", "share_A", "n"]
     dev_rows = []
     for line in (RES / "deviations.md").read_text(encoding="utf-8").splitlines():
@@ -224,7 +290,7 @@ def web_data(d, pos, k):
             "rq4_quintiles": q.round(4).to_dict("records"), "dev_rows": dev_rows,
             "type1": t2.round(4).to_dict("records"),
             "teams": teams.round(4).to_dict("records"), "rounds": rounds.to_dict("records"), "points": pts,
-            "background": bg, "places": pc, "by_year": by_year, "b10_dist": {str(a): int(b) for a, b in b10.items()},
+            "places": pc, "by_year": by_year, "b10_dist": {str(a): int(b) for a, b in b10.items()},
             "deviations": (RES / "deviations.md").read_text(encoding="utf-8")}
 
 
@@ -232,12 +298,14 @@ def main():
     d = load_main()
     k = key_numbers(d)
     k = clean(k)
-    json.dump(k, open(OUT / "key_numbers.json", "w"), ensure_ascii=False, indent=2, allow_nan=False)
+    json.dump(k, open(OUT / "key_numbers.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2, allow_nan=False)
     pos = ct_positions()
     fig_sample_flow(k)
     fig_setups(d, pos)
     fig_overview(k)
-    json.dump(clean(web_data(d, pos, k)), open(OUT / "web_data.json", "w"), ensure_ascii=False, allow_nan=False)
+    fig_rq2e(k, d)
+    fig_rq4(k, d)
+    json.dump(clean(web_data(d, pos, k)), open(OUT / "web_data.json", "w", encoding="utf-8"), ensure_ascii=False, allow_nan=False)
     print(json.dumps({x: k[x] for x in ["main", "H1", "H2", "H3", "holm_family"]}, ensure_ascii=False, indent=1))
 
 

@@ -22,17 +22,18 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 import statsmodels.api as sm
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from data import load_main, _add_sequences, SEED, ROOT  # noqa: E402
+from rq2b_permutation import rq2b_perm  # noqa: E402
+from plotstyle import plt, C, W169, W169_HALF, save  # noqa: E402
+import json  # noqa: E402
 
 OUT = ROOT / "results" / "rq2"
 OUT.mkdir(parents=True, exist_ok=True)
-plt.rcParams.update({"font.size": 13, "axes.titlesize": 14, "axes.labelsize": 13,
-                     "xtick.labelsize": 12, "ytick.labelsize": 12, "legend.fontsize": 12})
+ROB_EN = {"primary": "Primary (10 s label)", "S_15": "Label at 15 s", "S_maj": "Label: majority 10/15/20 s",
+          "alive_10==5": "All 5 CTs alive", "ot==0 (regulation)": "Regulation only", "econ3 strata": "Economy in 3 strata",
+          "exclude restart maps": "Drop maps with restarts", "RQ2c_both_full": "Both teams full buy"}
 B_PERM = 10_000
 B_BOOT = 10_000
 
@@ -122,6 +123,9 @@ def run_h2(df, scol="S_10", strat="econ2", B=B_PERM, seed=SEED, label="", boot=T
     sw_s = perm_switches(S, g, adj, B, rng); z_s = zstat(sw_s, Em1, V)
     sw_u = perm_switches(S, gu, adj, B, rng); z_u = zstat(sw_u, Em1, V)
     p_s_abs, p_s_eq = pvals_from_null(z, z_s)
+    # 敏感性（issue #4）：Z 用不分层矩标准化，分层零分布均值不为 0；按零分布均值/标准差中心化后的双侧 p
+    zc_null = (z_s - z_s.mean()) / z_s.std(ddof=1)
+    p_s_centered = (np.sum(np.abs(zc_null) >= abs((z - z_s.mean()) / z_s.std(ddof=1))) + 1) / (B + 1)
     p_u_abs, p_u_eq = pvals_from_null(z, z_u)
     e_pair = expected_switch_pairs(S, g, adj)
     e_pair_u = expected_switch_pairs(S, gu, adj)
@@ -131,7 +135,7 @@ def run_h2(df, scol="S_10", strat="econ2", B=B_PERM, seed=SEED, label="", boot=T
                n_trans=T, n_maps=len(np.unique(P["maps"])),
                switches_obs=sw, switch_rate_obs=sw / T,
                Z=z, p_normal=2 * stats.norm.sf(abs(z)),
-               p_perm_strat=p_s_abs, p_perm_strat_eqtail=p_s_eq,
+               p_perm_strat=p_s_abs, p_perm_strat_eqtail=p_s_eq, p_perm_strat_centered=p_s_centered,
                p_perm_unstrat=p_u_abs, p_perm_unstrat_eqtail=p_u_eq,
                Znull_strat_mean=z_s.mean(), Znull_strat_sd=z_s.std(ddof=1),
                Znull_unstrat_mean=z_u.mean(), Znull_unstrat_sd=z_u.std(ddof=1),
@@ -314,8 +318,13 @@ def main(skip_sim=False):
     rob = pd.DataFrame(rob)
     rob.to_csv(OUT / "h2_robustness.csv", index=False)
 
-    # RQ2b
+    # RQ2b：预注册 bootstrap 版只作描述（其 p 值已撤回）；推断用经校准的置换版
     tab, ls = lose_shift(df)
+    perm = rq2b_perm(df)
+    json.dump(perm, open(OUT / "rq2b_permutation.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    ls = {**ls, "p_wald_boot_RETRACTED": ls.pop("p_wald_boot"), "z_RETRACTED": ls.pop("z"),
+          "note": "bootstrap 区间与 Wald p 未通过 E2 校准（零假设下误报 0.215），仅作描述；推断见 p_perm",
+          "delta_minus_perm_mean_pp": perm["delta_minus_perm_mean_pp"], "p_perm": perm["p_two_sided"]}
     tab.to_csv(OUT / "rq2b_loseshift_strata.csv", index=False)
     pd.Series(ls).to_csv(OUT / "rq2b_loseshift_summary.csv", header=["value"])
     print(tab); print(ls)
@@ -326,51 +335,79 @@ def main(skip_sim=False):
     print(e)
 
     # 探索性族 Holm（RQ2b、RQ2c、RQ2e 卡方、RQ2e logistic）
-    fam = pd.DataFrame({"test": ["RQ2b lose-shift Δ_MH (bootstrap Wald)", "RQ2c both_full stratified perm",
+    fam = pd.DataFrame({"test": ["RQ2b lose-shift Δ_MH (stratified permutation)", "RQ2c both_full stratified perm",
                                  "RQ2e chi2 Y_lag1×S_10", "RQ2e logit Y_lag1 (cluster map)"],
-                        "p_raw": [ls["p_wald_boot"], rq2c["p_perm_strat"], e["p_chi2"], e["logit_p"]]})
+                        "p_raw": [ls["p_perm"], rq2c["p_perm_strat"], e["p_chi2"], e["logit_p"]]})
     fam["p_holm"] = holm(fam.p_raw)
     fam.to_csv(OUT / "exploratory_holm.csv", index=False)
     print(fam)
 
-    # ---------------- 图
+    # ---------------- 图（英文，16:9）
     # (a) 分层置换零分布
-    fig, ax = plt.subplots(figsize=(8, 5))
-    ax.hist(z_s, bins=60, color="#4C72B0", alpha=.8, label=f"Stratified permutation null (B={B_PERM:,})")
-    ax.axvline(prim["Z"], color="crimson", lw=2.5, label=f"Observed Z = {prim['Z']:.2f}")
-    ax.set_xlabel("Pooled runs Z"); ax.set_ylabel("Count")
-    ax.set_title(f"H2: stratified (seq × econ2) permutation, p = {prim['p_perm_strat']:.4f}")
-    ax.legend(); fig.tight_layout(); fig.savefig(OUT / "fig_a_strat_null.png", dpi=150); plt.close(fig)
+    fig, ax = plt.subplots(figsize=W169_HALF)
+    ax.hist(z_s, bins=60, color=C["light"], label=f"Within-economy permutation null ({B_PERM:,})")
+    tail = np.abs(z_s) >= abs(prim["Z"])
+    ax.hist(z_s[tail], bins=np.histogram_bin_edges(z_s, 60), color="#EDA9B7", label="as or more extreme")
+    ax.axvline(prim["Z"], color=C["A"], lw=2.5, label=f"Observed Z = {prim['Z']:.2f}")
+    ax.set_xlabel("Pooled runs statistic Z  (Z < 0: fewer switches)")
+    ax.set_ylabel("permutations")
+    ax.set_title(f"RQ2  p = {prim['p_perm_strat']:.3f} (raw), Holm-adjusted ≈ {min(1, 3 * prim['p_perm_strat']):.2f}",
+                 fontsize=15)
+    ax.legend(fontsize=11, frameon=False)
+    fig.tight_layout(); save(fig, OUT / "fig_a_strat_null.png")
     # (b) 分层 vs 不分层
-    fig, ax = plt.subplots(figsize=(8, 5))
+    fig, ax = plt.subplots(figsize=W169_HALF)
     lo = min(z_s.min(), z_u.min(), prim["Z"]) - .5; hi = max(z_s.max(), z_u.max(), prim["Z"]) + .5
     bins = np.linspace(lo, hi, 80)
-    ax.hist(z_u, bins=bins, alpha=.6, color="gray", label=f"Unstratified null (p = {prim['p_perm_unstrat']:.4f})")
-    ax.hist(z_s, bins=bins, alpha=.6, color="#4C72B0", label=f"Stratified null (p = {prim['p_perm_strat']:.4f})")
-    ax.axvline(prim["Z"], color="crimson", lw=2.5, label=f"Observed Z = {prim['Z']:.2f}")
-    ax.axvline(0, color="k", ls=":", lw=1)
-    ax.set_xlabel("Pooled runs Z"); ax.set_ylabel("Count"); ax.set_title("Stratified vs unstratified permutation null")
-    ax.legend(); fig.tight_layout(); fig.savefig(OUT / "fig_b_strat_vs_unstrat.png", dpi=150); plt.close(fig)
-    # (c) lose-shift
-    fig, ax = plt.subplots(figsize=(9, 5.5))
+    ax.hist(z_u, bins=bins, alpha=.6, color=C["grey"], label=f"ignoring economy (p = {prim['p_perm_unstrat']:.3f})")
+    ax.hist(z_s, bins=bins, alpha=.6, color=C["B"], label=f"within economy state (p = {prim['p_perm_strat']:.3f})")
+    ax.axvline(prim["Z"], color=C["A"], lw=2.5, label=f"Observed Z = {prim['Z']:.2f}")
+    ax.axvline(0, color=C["ink"], ls=":", lw=1)
+    ax.set_xlabel("Pooled runs statistic Z"); ax.set_ylabel("permutations")
+    ax.set_title("Permutation nulls with and without economy strata", fontsize=15)
+    ax.legend(fontsize=11, frameon=False); fig.tight_layout(); save(fig, OUT / "fig_b_strat_vs_unstrat.png")
+    # (c) lose-shift：蓝/橙配色；n < 30 的格子淡化
+    fig, ax = plt.subplots(figsize=W169)
     x = np.arange(len(tab)); w = .38
-    for off, col, lab, c, l_, h_ in [(-w / 2, "rate_after_loss", "After CT loss", "#C44E52", "rate_loss_lo", "rate_loss_hi"),
-                                     (w / 2, "rate_after_win", "After CT win", "#55A868", "rate_win_lo", "rate_win_hi")]:
-        ax.bar(x + off, 100 * tab[col], w, color=c, label=lab,
-               yerr=[100 * (tab[col] - tab[l_]), 100 * (tab[h_] - tab[col])], capsize=4)
-    ax.set_xticks(x); ax.set_xticklabels([s.replace(", ", "\n") + f"\nn={a}/{b}" for s, a, b in
-                                          zip(tab.stratum, tab.n_after_loss, tab.n_after_win)])
-    ax.set_ylabel("P(switch) (%)")
-    ax.set_title(f"RQ2b lose-shift: Δ_MH = {ls['delta_MH_pp']:.2f} pp [{ls['lo']:.2f}, {ls['hi']:.2f}]")
-    ax.legend(); fig.tight_layout(); fig.savefig(OUT / "fig_c_loseshift.png", dpi=150); plt.close(fig)
+    for off, col, lab, c, l_, h_, ncol in [(-w / 2, "rate_after_loss", "after a CT loss", C["T"], "rate_loss_lo",
+                                            "rate_loss_hi", "n_after_loss"),
+                                           (w / 2, "rate_after_win", "after a CT win", C["B"], "rate_win_lo",
+                                            "rate_win_hi", "n_after_win")]:
+        small = tab[ncol] < 30
+        for i in range(len(tab)):
+            ax.bar(x[i] + off, 100 * tab[col][i], w, color=c, alpha=0.25 if small[i] else 1,
+
+                   yerr=None if small[i] else [[100 * (tab[col][i] - tab[l_][i])], [100 * (tab[h_][i] - tab[col][i])]],
+                   capsize=4)
+            if small[i]:
+                ax.text(x[i] + off, 100 * tab[col][i] + 1.5, f"n={int(tab[ncol][i])}", ha="center", fontsize=11,
+                        color=C["mute"])
+    lab_ = {"S_lag1=0, econ2=0": "prev. A-heavy\nCT not full buy", "S_lag1=0, econ2=1": "prev. A-heavy\nCT full buy",
+            "S_lag1=1, econ2=0": "prev. B-heavy\nCT not full buy", "S_lag1=1, econ2=1": "prev. B-heavy\nCT full buy"}
+    ax.set_xticks(x, [lab_.get(s_, s_) for s_ in tab.stratum])
+    ax.set_ylabel("P(switch setup) (%)")
+    perm = json.load(open(OUT / "rq2b_permutation.json", encoding="utf-8"))
+    ax.set_title(f"RQ2b  Lose-shift: +{perm['delta_minus_perm_mean_pp']:.2f} pp after bias correction "
+                 f"(permutation p = {perm['p_two_sided']:.2f})", fontsize=16)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=C["T"], label="after a CT loss"), Patch(color=C["B"], label="after a CT win"),
+                       Patch(color=C["grey"], alpha=0.3, label="faded: fewer than 30 rounds")], frameon=False)
+    fig.tight_layout(); save(fig, OUT / "fig_c_loseshift.png")
     # (d) 稳健性森林图
-    fig, ax = plt.subplots(figsize=(8, 5))
+    fig, ax = plt.subplots(figsize=W169)
     y = np.arange(len(rob))[::-1]
+    cols = [C["A"] if p_ < 0.05 else C["grey"] for p_ in rob.p_perm_strat]
     ax.errorbar(rob.effect_pp, y, xerr=[rob.effect_pp - rob.effect_pp_lo, rob.effect_pp_hi - rob.effect_pp],
-                fmt="o", color="#4C72B0", capsize=4)
-    ax.axvline(0, color="k", ls=":"); ax.set_yticks(y); ax.set_yticklabels(rob.label)
-    ax.set_xlabel("Excess switch rate vs stratified null (pp, 95% map bootstrap)")
-    ax.set_title("H2 robustness (E5)"); fig.tight_layout(); fig.savefig(OUT / "fig_d_robustness.png", dpi=150); plt.close(fig)
+                fmt="none", ecolor=C["mute"], capsize=4, lw=2)
+    ax.scatter(rob.effect_pp, y, c=cols, s=80, zorder=3)
+    for yi, (xv, p_) in zip(y, zip(rob.effect_pp, rob.p_perm_strat)):
+        ax.annotate(f"p = {p_:.3f}", (xv, yi), xytext=(0, 9), textcoords="offset points", ha="center", fontsize=11,
+                    color=C["mute"])
+    ax.axvline(0, color=C["ink"], ls=":")
+    ax.set_yticks(y, [ROB_EN.get(l_, l_) for l_ in rob.label])
+    ax.set_xlabel("Excess switch rate vs. within-economy null (pp, 95% map bootstrap)")
+    ax.set_title("RQ2  The weak 'sticking' signal is fragile (red: p < 0.05)", fontsize=17)
+    fig.tight_layout(); save(fig, OUT / "fig_d_robustness.png")
 
     if not skip_sim:
         print("calibration:", calibration(df))

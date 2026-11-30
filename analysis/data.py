@@ -21,6 +21,18 @@ score_diff (CT-T 开局前比分), ot (加时), restart (地图有 restart 标�
 seq_id (序列编号，S4 规则), seq_pos (序列内位置，0 起),
 S_lag1, S_lag2, Y_lag1 (同一序列内上一/上二回合；无则 NaN),
 plant_site ('A'/'B'/NaN，来自 round_bomb，未下包为 NaN)
+
+战队实体归一化（2026-11-30 追加，GitHub issue #1/#4）
+------------------------------------------------
+上游 team1_slug/team2_slug 中同一支战队有多个写法（virtus-pro / virtuspro / virtus.pro，
+bc-game / bcgame，gamerlegion / gamer-legion，the-mongolz / themongolz）。去掉非字母数字后相同的 slug
+视为同一战队，统一成全库出现次数最多的写法（slug_aliases()）。Dust2 主样本的 CT 队伍数因此从 72 变为 69。
+真正不同的队伍（如 imperial 与 imperial-fe）去掉符号后不同，不受影响。
+
+多地图（2026-11-30 追加，issue #1 跨地图复现）
+--------------------------------------------
+load_main(map_name=...) 按 MAP_CONFIGS 取各图的 B 区 place 集合与阈值。Dust2 的定义与冻结计划完全相同；
+Mirage / Inferno 的定义只依据站位分布与时间稳定性选定，没有看胜负（见 results/multimap/notes.md）。
 """
 from pathlib import Path
 import numpy as np
@@ -34,20 +46,56 @@ B_PLACES = {"BombsiteB", "BDoors", "LowerTunnel", "UpperTunnel", "OutsideTunnel"
 FULL_BUY = 4000
 SEED = 7101
 
+# 各地图的“B 侧重”定义：B 区 place 集合 + 阈值（B_10 ≥ threshold → S = 1）
+MAP_CONFIGS = {
+    "de_dust2": dict(b_places=B_PLACES, threshold=2,
+                     note="冻结计划 01 §3.1：B 区（含 B 门与隧道）存活 CT ≥ 2"),
+    "de_inferno": dict(b_places={"BombsiteB", "Banana", "Ruins"}, threshold=3,
+                       note="B 包点 + 香蕉道 + 废墟（不含 CT 出生点）存活 CT ≥ 3：2B 与 3B（堆 B）之争"),
+    "de_mirage": dict(b_places={"BombsiteB", "Truck", "Apartments", "Shop", "Catwalk", "Ladder", "Underpass"},
+                      threshold=2,
+                      note="B 半场（B 包点、Truck、公寓、商店 + 短道/梯子/下水道）存活 CT ≥ 2。"
+                           "上游 Mirage 在 t=10 的 place 词表较粗（没有 Truck/Apartments），只用 B 包点时 κ 不达标"),
+}
+
 _cache = {}
 
 
-def _load_all(clean=CLEAN):
-    if "all" in _cache:
-        return _cache["all"]
+def _norm_key(slug):
+    return "".join(ch for ch in str(slug).lower() if ch.isalnum())
+
+
+def slug_aliases(clean=CLEAN):
+    """{原始 slug: 规范 slug}。去掉非字母数字后相同的 slug 合并为全库出现最多的写法。"""
+    if "aliases" in _cache:
+        return _cache["aliases"]
+    m = pd.read_parquet(clean / "maps.parquet", columns=["team1_slug", "team2_slug"])
+    cnt = pd.concat([m.team1_slug, m.team2_slug]).value_counts()
+    canon = {}
+    for slug in cnt.index:                      # 按出现次数从多到少
+        canon.setdefault(_norm_key(slug), slug)
+    al = {slug: canon[_norm_key(slug)] for slug in cnt.index}
+    _cache["aliases"] = al
+    return al
+
+
+def _load_all(clean=CLEAN, map_name=MAP):
+    key_ = ("all", map_name)
+    if key_ in _cache:
+        return _cache[key_]
+    b_places = MAP_CONFIGS[map_name]["b_places"]
+    al = slug_aliases(clean)
     m = pd.read_parquet(clean / "maps.parquet")
-    m = m[m.map_name == MAP].copy()
+    m = m[m.map_name == map_name].copy()
+    m["team1_slug_raw"], m["team2_slug_raw"] = m.team1_slug, m.team2_slug
+    m["team1_slug"] = m.team1_slug.map(al).fillna(m.team1_slug)
+    m["team2_slug"] = m.team2_slug.map(al).fillna(m.team2_slug)
     r = pd.read_parquet(clean / "rounds.parquet")
     r = r[r.map_uid.isin(m.map_uid)].copy()
     r = r.merge(m[["map_uid", "match_id", "event_id", "year", "legal", "flags",
                    "team1_slug", "team2_slug"]], on="map_uid", how="left")
     pos = ds.dataset(clean / "positions.parquet").to_table(
-        filter=(ds.field("map_name") == MAP) & (ds.field("side") == "ct")
+        filter=(ds.field("map_name") == map_name) & (ds.field("side") == "ct")
         & ds.field("t").isin([5, 10, 15, 20])).to_pandas()
     key = ["map_uid", "real_round"]
     r = r.set_index(key)
@@ -55,17 +103,17 @@ def _load_all(clean=CLEAN):
     for t in (5, 10, 15, 20):
         a = pos[(pos.t == t) & pos.alive]
         r[f"alive_{t}"] = a.groupby(key).size().reindex(r.index).fillna(0).astype(int)
-        r[f"B_{t}"] = a[a.place.isin(B_PLACES)].groupby(key).size().reindex(r.index).fillna(0).astype(int)
+        r[f"B_{t}"] = a[a.place.isin(b_places)].groupby(key).size().reindex(r.index).fillna(0).astype(int)
     r = r.reset_index()
     rb = pd.read_parquet(clean / "round_bomb.parquet")
     rb = rb[rb.site.isin(["A", "B"])].drop_duplicates(key)[key + ["site"]].rename(columns={"site": "plant_site"})
     r = r.merge(rb, on=key, how="left")
-    _cache["all"] = r
+    _cache[key_] = r
     return r
 
 
-def sample_flow(clean=CLEAN):
-    r = _load_all(clean)
+def sample_flow(clean=CLEAN, map_name=MAP):
+    r = _load_all(clean, map_name)
     f = {"S1_all": len(r)}
     r = r[r.legal]; f["S1b_legal"] = len(r)
     r = r[r.has_pos10]; f["S1c_pos10"] = len(r)
@@ -89,20 +137,21 @@ def _add_sequences(df):
     return df
 
 
-def load_main(clean=CLEAN):
-    """主样本（01 §2 S1–S3），附变量与序列字段。"""
-    if "main" in _cache:
-        return _cache["main"].copy()
-    r = _load_all(clean)
+def load_main(clean=CLEAN, map_name=MAP):
+    """主样本（01 §2 S1–S3），附变量与序列字段。map_name 默认 Dust2（冻结主分析）。"""
+    if ("main", map_name) in _cache:
+        return _cache[("main", map_name)].copy()
+    th = MAP_CONFIGS[map_name]["threshold"]
+    r = _load_all(clean, map_name)
     r = r[r.legal & r.has_pos10 & (r.alive_10 >= 4) & (~r.pistol)].copy()
     r["Y"] = (r.winner_side == "ct").astype(int)
     r["ct_slug"] = np.where(r.ct_team == 1, r.team1_slug, r.team2_slug)
     r["t_slug"] = np.where(r.ct_team == 1, r.team2_slug, r.team1_slug)
     r["half_id"] = r.map_uid + "|" + r.ct_team.astype(str)
     for t in (5, 10, 15, 20):
-        r[f"S_{t}"] = (r[f"B_{t}"] >= 2).astype(int)
+        r[f"S_{t}"] = (r[f"B_{t}"] >= th).astype(int)
     r["S_maj"] = ((r.S_10 + r.S_15 + r.S_20) >= 2).astype(int)
-    r["S_3"] = np.select([r.B_10 <= 1, r.B_10 == 2], [0, 1], 2)
+    r["S_3"] = np.select([r.B_10 <= th - 1, r.B_10 == th], [0, 1], 2)
     ct_score = np.where(r.ct_team == 1, r.score1_before, r.score2_before)
     t_score = np.where(r.ct_team == 1, r.score2_before, r.score1_before)
     r["score_diff"] = ct_score - t_score
@@ -121,7 +170,7 @@ def load_main(clean=CLEAN):
             "score_diff", "ot", "restart", "plant_site",
             "seq_id", "seq_pos", "seq_len", "S_lag1", "S_lag2", "Y_lag1"]
     r = r[keep].reset_index(drop=True)
-    _cache["main"] = r
+    _cache[("main", map_name)] = r
     return r.copy()
 
 

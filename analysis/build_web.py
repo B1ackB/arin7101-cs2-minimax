@@ -14,10 +14,16 @@ WEB.mkdir(exist_ok=True)
 
 
 def main():
-    k = json.load(open(RES / "summary/key_numbers.json"))
-    w = json.load(open(RES / "summary/web_data.json"))
+    k = json.load(open(RES / "summary/key_numbers.json", encoding="utf-8"))
+    w = json.load(open(RES / "summary/web_data.json", encoding="utf-8"))
+    import base64
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.open(ROOT / "assets/radar/de_dust2.png").convert("RGB").save(buf, "JPEG", quality=82)
+    radar = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
     html = TEMPLATE.replace("/*__DATA__*/", "const K=" + json.dumps(k, ensure_ascii=False) + ";\nconst W="
-                            + json.dumps(w, ensure_ascii=False) + ";")
+                            + json.dumps(w, ensure_ascii=False) + ";\nconst RADAR_SRC=\"" + radar + "\";")
     (WEB / "index.html").write_text(html, encoding="utf-8")
     cmd = WEB / "启动网页.command"
     cmd.write_text('#!/bin/bash\ncd "$(dirname "$0")"\nPORT=8765\n'
@@ -285,25 +291,26 @@ $("#ans").textContent=`在 ${M.maps} 张职业 Dust2 地图上，答案是：做
 $("#facts").innerHTML=[[M.rounds.toLocaleString(),"个回合"],[M.maps,"张地图"],[M.teams,"支队伍"]].map(x=>`<div><b>${x[0]}</b>${x[1]}</div>`).join("");
 
 // map board
-const cv=$("#map"),bg=W.background,xs=bg.map(p=>p[0]),ys=bg.map(p=>p[1]);
-const X0=Math.min(...xs)-160,X1=Math.max(...xs)+160,Y0=Math.min(...ys)-120,Y1=Math.max(...ys)+120;
-function proj(w,h){const s=Math.min(w/(X1-X0),h/(Y1-Y0)),ox=(w-(X1-X0)*s)/2,oy=(h-(Y1-Y0)*s)/2;return [x=>ox+(x-X0)*s,y=>h-oy-(y-Y0)*s]}
+// 官方 Dust2 小地图（assets/radar，Awpy 1.2.3 / Valve）；游戏坐标 → 1024 像素：px=(X+2476)/4.4，py=(3239−Y)/4.4
+const cv=$("#map"),RIMG=new Image(),REDRAW=[];RIMG.src=RADAR_SRC;
+const CX0=30,CX1=1000,CY0=15,CY1=760;
+function proj(w,h){const s=Math.min(w/(CX1-CX0),h/(CY1-CY0)),ox=(w-(CX1-CX0)*s)/2,oy=(h-(CY1-CY0)*s)/2;
+  return [x=>ox+((x+2476)/4.4-CX0)*s,y=>oy+((3239-y)/4.4-CY0)*s,s,ox,oy]}
 const FONT=getComputedStyle(document.body).fontFamily;
 function drawMap(c,key,S,opt={}){
-  const g=c.getContext("2d"),w=c.width,h=c.height,[sx,sy]=proj(w,h),r=opt.r||Math.max(5,w/85);
-  g.clearRect(0,0,w,h); g.fillStyle="#F4F6F8"; g.fillRect(0,0,w,h);
-  g.fillStyle="rgba(70,84,100,.30)"; const d=Math.max(2.2,w/330);
-  bg.forEach(p=>g.fillRect(sx(p[0])-d/2,sy(p[1])-d/2,d,d));
-  if(opt.labels!==false){g.font=`${Math.round(w/60)}px ${FONT}`;g.fillStyle="rgba(22,32,43,.5)";g.textAlign="center";
-    W.places.forEach(p=>{const X=sx(p[1]),Y=sy(p[2]);if(X>30&&X<w-30&&Y>16&&Y<h-10)g.fillText(p[0],X,Y)})}
-  const col=S?C.B:C.A,halo=S?"rgba(45,104,176,.18)":"rgba(201,58,85,.18)";
+  if(!opt.again)REDRAW.push(()=>drawMap(c,key,S,{...opt,again:true}));
+  const g=c.getContext("2d"),w=c.width,h=c.height,[sx,sy,k,ox,oy]=proj(w,h),r=opt.r||Math.max(6,w/80);
+  g.fillStyle="#1B1F24"; g.fillRect(0,0,w,h);
+  if(RIMG.complete&&RIMG.naturalWidth) g.drawImage(RIMG,CX0,CY0,CX1-CX0,CY1-CY0,ox,oy,(CX1-CX0)*k,(CY1-CY0)*k);
+  const col=S?C.B:C.A,halo=S?"rgba(80,150,255,.35)":"rgba(255,90,120,.35)";
   (W.points[key]||[]).forEach(p=>{g.beginPath();g.arc(sx(p[0]),sy(p[1]),r*2,0,7);g.fillStyle=halo;g.fill();
     g.beginPath();g.arc(sx(p[0]),sy(p[1]),r,0,7);g.fillStyle=col;g.fill();g.lineWidth=Math.max(2,r/3);g.strokeStyle="#fff";g.stroke()});
 }
+RIMG.onload=()=>REDRAW.splice(0).forEach(f=>f());
 const byTeam={};W.rounds.forEach(r=>(byTeam[r.ct_slug]=byTeam[r.ct_slug]||[]).push(r));
 const teams=Object.keys(byTeam).sort();let cur={team:byTeam.vitality?"vitality":teams[0],i:0};
 $("#team").innerHTML=teams.map(t=>`<option>${t}</option>`).join("");$("#team").value=cur.team;
-function show(){const r=byTeam[cur.team][cur.i];drawMap(cv,r.key,r.S_10);
+function show(){const r=byTeam[cur.team][cur.i];drawMap(cv,r.key,r.S_10,{again:!RIMG.complete});
   const lab=r.S_10?'<span style="color:var(--B)">B 侧重</span>':'<span style="color:var(--A)">A 侧重</span>';
   $("#rinfo").innerHTML=`<div>对局<b>${r.ct_slug} 对 ${r.t_slug}</b></div><div>回合<b>${r.year|0} 年，第 ${r.real_round} 回合</b></div>
   <div>站位<b>${lab}，B 区 ${r.B_10} 人</b></div><div>结果<b>${r.Y?"CT 胜":"T 胜"}${r.plant_site?"，T 下包 "+r.plant_site:""}</b></div>`;}

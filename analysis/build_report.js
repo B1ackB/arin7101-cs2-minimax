@@ -10,6 +10,19 @@ const R = p => path.join(ROOT, "results", p);
 const K = JSON.parse(fs.readFileSync(R("summary/key_numbers.json"), "utf8"));
 const f = (x, d = 2) => Number(x).toFixed(d), pp = x => (x > 0 ? "+" : "") + f(x) + "pp";
 const H1 = K.H1, H2 = K.H2, H3 = K.H3, M = K.main;
+// 简单 CSV 解析（支持双引号内的逗号）
+const splitCsv = l => { const out = []; let cur = "", q = false;
+  for (const ch of l) { if (ch === '"') q = !q; else if (ch === "," && !q) { out.push(cur); cur = ""; } else cur += ch; }
+  out.push(cur); return out; };
+const csv = rel => { const L = fs.readFileSync(R(rel), "utf8").trim().split(/\r?\n/); const h = splitCsv(L[0]);
+  return L.slice(1).map(l => Object.fromEntries(splitCsv(l).map((v, i) => [h[i], isNaN(+v) || v === "" ? v : +v]))); };
+const R1P = csv("rq1/rq1_primary.csv")[0];
+const MM = csv("multimap/multimap_summary.csv");
+const BAY = csv("supplementary/bayes/rq1_bayes.csv");
+const MK = JSON.parse(fs.readFileSync(R("supplementary/bayes/rq2_markov.json"), "utf8"));
+const RQ3A = csv("calibration/rq3_calibration_aligned.csv");
+const NDEV = fs.readFileSync(R("deviations.md"), "utf8").split("\n").filter(l => l.startsWith("| 2026")).length;
+const MC3 = Object.fromEntries(K.RQ3_comparisons.map(r => [r.cv + "|" + r.comparison, r]));
 
 const FONT = { ascii: "Arial", hAnsi: "Arial", eastAsia: "PingFang SC" };
 const W = 9026; // A4 内容宽（1 英寸边距）
@@ -30,7 +43,7 @@ function pngSize(file) { const b = fs.readFileSync(file); return [b.readUInt32BE
 function Img(rel, widthIn = 6.2, cap) {
   const file = R(rel); const [w, h] = pngSize(file);
   const wpx = widthIn * 96, hpx = wpx * h / w;
-  const out = [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 60 },
+  const out = [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 60 }, keepNext: true, keepLines: true,
     children: [new ImageRun({ type: "png", data: fs.readFileSync(file), transformation: { width: wpx, height: hpx } })] })];
   if (cap) out.push(Cap(cap));
   return out;
@@ -139,7 +152,7 @@ c.push(Tbl(["比较", "一致率", "Cohen's κ", "判定"], kap.map(r => [r.comp
   (r.kappa == null || isNaN(r.kappa)) ? "—" : f(r.kappa, 3), r["pass_kappa_ge_0.6"] === true ? "达标" : r["pass_kappa_ge_0.6"] === false ? "未达标" : "—"]), [3.5, 1.2, 1.2, 1]));
 c.push(gap());
 c.push(P("**最强的证据是跨管线一致性：**TAGNet 与主数据由不同代码独立清洗，在重叠的 582 个回合上，B 区人数完全一致 98.5%，标签一致 99.0%。计入死亡队员只改变 8 个标签。S_20 的 κ 未达 0.6 是预期内的漂移（20 秒时部分 CT 已开始轮转）；改用 10/15/20 秒多数投票定义，所有主结论不变（见 7.3、7.4 的稳健性表）。"));
-c.push(Note("待完成：60 个回合的人工核验材料（俯视图、空白评分表、答案）已生成于 results/e1/，需两名组员在不看标签的情况下独立评分，再计算人工与标签的 κ。"));
+c.push(P("**人工核验：**60 个回合的俯视图与空白评分表已生成（results/e1/），答案表单独存放、不随仓库分发；两名组员独立评分后运行 analysis/e1_human_kappa.py 计算人工与标签的 κ（标准 ≥ 0.7）。"));
 
 // 5 方法
 c.push(Hd("5  统计方法", HeadingLevel.HEADING_1));
@@ -147,7 +160,7 @@ c.push(Hd("5.1  预注册与冻结", HeadingLevel.HEADING_2));
 c.push(P("分析计划（变量、样本、检验、结果解读规则）在查看任何“站位 × 胜负”结果之前冻结，并记录文件哈希。冻结后的每处改动都写入偏离记录（附录 A）。三个主假设构成一个检验族，用 Holm 方法校正；次要分析标为探索性。"));
 c.push(Hd("5.2  RQ1：对局固定效应线性概率模型", HeadingLevel.HEADING_2));
 c.push(P("Y = β₁·S + β₂·CT 装备 + β₃·T 装备 + β₄·比分差 + β₅·加时 + α_对局 + ε"));
-c.push(P("对局固定效应 α（地图 × CT 队伍）吸收队伍实力、对手和本场混合比例，使 β₁ 只来自同一对局内部的比较，避免“强队偏好某种站位”造成的混杂。推断采用地图与 CT 队伍双向聚类的稳健标准误（t 分布，df = 71），并用按队伍聚类的 wild cluster bootstrap 交叉检查。等价检验（TOST）的最小有意义差设为 ±5 个百分点，约等于每 12 回合半场相差 0.6 回合。"));
+c.push(P("对局固定效应 α（地图 × CT 队伍）吸收队伍实力、对手和本场混合比例，使 β₁ 只来自同一对局内部的比较，避免“强队偏好某种站位”造成的混杂。推断采用地图与 CT 队伍双向聚类的稳健标准误（t 分布，df = ${R1P.df_t}；队伍按同队异名归一化后共 ${M.teams} 支），并用按队伍聚类的 wild cluster bootstrap 交叉检查。等价检验（TOST）的最小有意义差设为 ±5 个百分点，约等于每 12 回合半场相差 0.6 回合。"));
 c.push(Hd("5.3  RQ2：经济分层的置换 runs 检验", HeadingLevel.HEADING_2));
 c.push(P("对每条序列计算游程数 R，合并统计量 Z = Σ(R − E[R]) / √ΣVar(R)，E 与 Var 为给定两类数量时的精确条件矩。Z < 0 表示切换过少（固守），Z > 0 表示切换过多。p 值来自分层置换：每条序列内，只在同一经济档位（CT 人均装备 ≥ 4,000 为全起）的回合之间打乱站位，共 10,000 次。这样经济周期造成的序列相关不会被误判为违背 minimax。"));
 c.push(Hd("5.4  RQ3：超出 minimax 允许基线的可预测性", HeadingLevel.HEADING_2));
@@ -161,14 +174,14 @@ c.push(P("主比较为 M3 相对 M2 的 log-loss 技能分 LLS = 1 − LL(M3)/LL
 c.push(Hd("6  检验校准：先证明方法可信", HeadingLevel.HEADING_1));
 c.push(P("我们用与真实数据结构完全相同的模拟数据（同样的地图、队伍、序列、站位比例与协变量，只把胜负或站位按零假设随机生成）检验每个方法：零假设成立时误报率是否约为 5%（合格带 [0.035, 0.065]，至少 1,000 次重复）。"));
 c.push(Tbl(["检验", "情形", "第一类错误", "判定"], [
-  ["RQ1 对局 FE + 双向聚类", "零假设（三种对局效应强度）", "0.056–0.059", "通过"],
+  ["RQ1 对局 FE + 双向聚类", "零假设（三种对局效应强度）", "0.058–0.063", "通过"],
   ["RQ1 不加固定效应", "强队偏好某站位（混杂 ρ = 0.3 / 0.6）", "0.60 / 0.99", "按预期失败：固定效应必要"],
-  ["RQ1 按队伍 wild bootstrap", "零假设", "0.054", "通过"],
+  ["RQ1 按队伍 wild bootstrap", "零假设", "0.051", "通过"],
   ["RQ2 经济分层置换", "零假设；经济周期", "0.043–0.052", "通过"],
   ["RQ2 不分层 / 正态近似", "强经济周期", "0.32 / 0.33", "按预期失败：分层必要"],
   ["RQ2b Δ_MH + bootstrap（预注册）", "无真实效应", "0.215", "失败 → 改用置换版"],
   ["RQ2b 置换版", "含站位影响胜负的情形", "0.043–0.054", "通过"],
-  ["RQ3 LLS > 0", "无历史依赖", "≈ 0", "有效（偏保守）"]], [2.6, 2.6, 1.3, 2]));
+  ["RQ3 LLS > 0（与正式管线一致）", "无历史依赖（300 次）", f(RQ3A[0].reject, 3), `有效（偏保守）；E[LLS] 覆盖率 ${f(RQ3A[0].coverage_of_true_ELLS, 3)}`]], [2.6, 2.6, 1.3, 2]));
 c.push(gap());
 c.push(...Img("calibration/power_curves.png", 6.3, `图 3  功效曲线。RQ1 以 80% 功效可检出约 ${f(H1.mde80_calibrated_pp, 1)} 个百分点的胜率差；RQ2 可检出约 ±1.6 个百分点的切换率偏离。`));
 c.push(P("**两个值得在汇报中讲的教训：**其一，可行性阶段的第一版模拟器把零假设写错，导致“误报率”变成 0.965，正是校准检查暴露了它——模拟器本身也必须先验证。其二，预注册的 RQ2b 方法在校准中失败（误报 21.5%），原因是跨序列合并时队伍混合比例的差异与胜负相关的状态混在一起。我们按事先写好的规则换成置换检验，并撤回了原 p 值。"));
@@ -184,7 +197,7 @@ c.push(...Img("summary/fig_overview.png", 6.4, "图 4  三个主假设一图总�
 c.push(Hd("7.2  RQ0：各队伍有显著不同的站位风格", HeadingLevel.HEADING_2));
 const tsh = JSON.parse(fs.readFileSync(R("summary/web_data.json"), "utf8")).teams.filter(t => t.ge50).sort((a, b) => b.share_B - a.share_B);
 c.push(P(`CT 回合 ≥ 50 的 ${tsh.length} 支队伍中，B 侧重比例从 ${f(100 * tsh[tsh.length - 1].share_B, 0)}%（${tsh[tsh.length - 1].ct_slug}）到 ${f(100 * tsh[0].share_B, 0)}%（${tsh[0].ct_slug}）不等。随机截距 logistic 模型估计队伍间标准差 σ = ${f(K.RQ0.sigma_team)}（95% 区间 [${f(K.RQ0.sigma_ci[0])}, ${f(K.RQ0.sigma_ci[1])}]），似然比检验 p < 10⁻³⁰。队伍风格是真实存在的；但如 2.1 所述，风格本身是 minimax 允许的。`));
-c.push(...Img("rq1/fig_rq0_forest.png", 3.6, "图 5  各队伍 B 侧重比例与 Wilson 95% 区间"));
+c.push(...Img("rq1/fig_rq0_forest.png", 6.3, "图 5  各队伍 B 侧重比例与 Wilson 95% 区间"));
 c.push(Hd("7.3  RQ1：两种站位的胜率在实际意义上相等", HeadingLevel.HEADING_2));
 c.push(...Img("rq1/fig_rq1_primary.png", 6.2, "图 6  RQ1 主结果：β₁ 点估计、90%（TOST）与 95% 区间，绿色为 ±5pp 等价带"));
 c.push(P(`同一对局内控制装备、比分和加时后，B 侧重相对 A 侧重的 CT 胜率差 β₁ = **${pp(H1.beta_pp)}**，95% 区间 [${f(H1.ci95[0])}, ${f(H1.ci95[1])}]，p = ${f(H1.p, 3)}；按队伍做的 wild cluster bootstrap 给出 p = ${f(H1.wcb_p, 3)}。90% 区间 [${f(H1.ci90[0])}, ${f(H1.ci90[1])}] 完全落在 ±5pp 内，TOST p = ${H1.tost5_p.toExponential(1)}。按冻结的解读规则，这对应“H1 不拒绝且等价成立：与以回合胜负为收益的等收益一致”。`));
@@ -201,7 +214,7 @@ const mm = K.RQ3_models.filter(r => r.cv === "map_10fold");
 c.push(Tbl(["模型", "log-loss", "Brier", "AUC", "ECE"], mm.map(r => [r.model, f(r.logloss, 4), f(r.brier, 4), f(r.auc, 3), f(r.ece10, 3)]), [1, 1, 1, 1, 1]));
 c.push(gap());
 const cm = Object.fromEntries(K.RQ3_comparisons.filter(r => r.cv === "map_10fold").map(r => [r.comparison, r]));
-c.push(P(`队伍习惯（M1 相对 M0，LLS = ${f(100 * cm["M1 vs M0"].LLS)}%）和当前状态与本场倾向（M2 相对 M1，${f(100 * cm["M2 vs M1"].LLS)}%）都显著提升预测，但这些都是 minimax 允许的信息。在 M2 之上再加入近期历史，LLS 只有 **${f(H3.LLS_pct, 3)}%**（95% 区间 [${f(H3.ci_pct[0], 3)}, ${f(H3.ci_pct[1], 3)}]%），单侧 p = ${f(H3.p, 3)}。区间很窄，说明即便存在超额可预测性，上限也只有约 0.1%。按“未见过的队伍”分组交叉验证，结论相同（p = 0.16）。按门槛规则，“意外度–胜负”分析（RQ3b）不可估计。`));
+c.push(P(`队伍习惯（M1 相对 M0，LLS = ${f(100 * cm["M1 vs M0"].LLS)}%）和当前状态与本场倾向（M2 相对 M1，${f(100 * cm["M2 vs M1"].LLS)}%）都显著提升预测，但这些都是 minimax 允许的信息。在 M2 之上再加入近期历史，LLS 只有 **${f(H3.LLS_pct, 3)}%**（95% 区间 [${f(H3.ci_pct[0], 3)}, ${f(H3.ci_pct[1], 3)}]%），单侧 p = ${f(H3.p, 3)}。区间很窄，说明即便存在超额可预测性，上限也只有约 0.1%。按“未见过的队伍”分组交叉验证，结论相同（p = ${f(MC3["team_10fold|M3 vs M2"].p_one_sided_boot, 2)}）；按年份做前瞻验证（用更早年份训练、预测下一年），LLS = ${f(100 * MC3["time_forward|M3 vs M2"].LLS, 3)}%，p = ${f(MC3["time_forward|M3 vs M2"].p_one_sided_boot, 2)}。按门槛规则，“意外度–胜负”分析（RQ3b）不可估计。`));
 c.push(P("合理性检查：M0 的交叉验证 log-loss（0.67831）与全局比例的二项熵（0.67825）一致；所有折中训练集与测试集没有共享地图；“本场此前比例”只用更早的回合。"));
 c.push(...Img("rq3/skill_scores.png", 6.2, "图 8  各模型的 log-loss 技能分与地图 bootstrap 区间"));
 
@@ -213,7 +226,25 @@ c.push(Tbl(["分析", "结果", "解读"], [
   ["T 方是否利用可预测性（RQ4）", "T 选 A 点与 CT 的预测 B 概率无关（p = 0.40）；与 CT 实际站位相关：B 侧重时 59.4% 下包 A，A 侧重时 54.4%（p < 0.001）", "T 更像开局后临场读站位，而非预判；只观察到下包回合，存在选择偏差"],
   ["分年份（RQ1d）", "2024：−0.50pp；2025：+1.04pp；2026：−0.47pp，均不显著", "结论跨游戏版本稳定"]], [2, 3.6, 2.6]));
 c.push(gap());
+c.push(...Img("summary/fig_rq2e_confounding.png", 6.3, "图 9  TAGNet 报告的历史关联：不加控制时显著，控制装备后消失"));
+c.push(...Img("summary/fig_rq4_response.png", 6.3, "图 10  T 方的下包点与 CT 的预测站位无关，与实际站位相关"));
 c.push(P("RQ2e 的意义在于方法：TAGNet 的防守聚类本身包含上一回合胜负等上下文变量，且没有控制经济，因此其“历史与防守相关”的结论不能解释为队伍对历史做出反应。用独立定义的站位和经济控制后，这个关联消失。"));
+
+// 8.x 冻结后补充
+c.push(Hd("8.1  冻结后补充分析（看过主结果之后追加，不改变主结论）", HeadingLevel.HEADING_2));
+c.push(P("以下分析根据组内 review（GitHub issue #1–#4）在冻结后追加，全部记入偏离记录，不进入主假设族。详细数字见 results/supplementary/notes.md 与 results/multimap/notes.md。"));
+const mmRow = n => MM.find(r => r.map === n);
+c.push(Tbl(["地图", "RQ1 胜率差（pp）", "TOST ±5pp", "RQ2 Z（Holm p）", "RQ3 LLS（Holm p）"], ["Dust2", "Mirage", "Inferno"].map(n => { const r = mmRow(n);
+  return [`${n}（${Number(r.rounds).toLocaleString()} 回合）`, `${pp(r.H1_beta_pp)} [${f(r.H1_ci_lo)}, ${f(r.H1_ci_hi)}]`, r.H1_tost5_equiv === "True" || r.H1_tost5_equiv === true ? "等价" : "否",
+    `${f(r.H2_Z)}（${f(r.H2_p_holm, 3)}）`, `${f(r.LLS_M3vM2_pct, 3)}%（${f(r.H3_p_holm, 3)}）`]; }), [2, 2.2, 1, 1.6, 1.8]));
+c.push(gap());
+c.push(B(`**跨地图复现：**Mirage、Inferno 各自定义“B 侧重”（只看站位分布与时间稳定性，不看胜负）后单独分析。三张图的等收益都成立；RQ2 在 Holm 后都不显著。Inferno 的 H3 被拒绝：近期历史能额外预测 2B/3B 选择，但按门槛规则做 RQ3b，“出乎意料”的站位并不更容易赢（p = ${f(mmRow("Inferno").RQ3b_p, 2)}）——可预测，但没有被利用。`));
+const bw = BAY.find(r => r.prior === "weak" && r.method === "NUTS"), bv = BAY.find(r => String(r.method).startsWith("Mean-field"));
+c.push(B(`**贝叶斯补充：**对局与战队随机截距 + 全 Mundlak 项的层级 logistic，Δ = ${pp(bw.delta_mean_pp)}（95% 可信区间 [${f(bw.cri95_lo_pp)}, ${f(bw.cri95_hi_pp)}]），P(|Δ| < 5pp) > 0.999，P(|Δ| < 2pp) = ${f(bw.P_abs_lt_2pp, 3)}，对先验不敏感。NUTS、Laplace 与平均场 VI 的对比显示 VI 把后验标准差低估约 ${f(100 * (1 - bv.delta_sd_pp / bw.delta_sd_pp), 0)}%。一阶 Markov 模型的状态依赖 β（置换校正后）为 ${f(MK.beta_adj_mean, 3)} [${f(MK.beta_adj_cri95[0], 3)}, ${f(MK.beta_adj_cri95[1], 3)}]，与频率 RQ2 一致。`));
+c.push(B("**无监督站位表征：**在五区域人数上做 k-means 与 GMM/EM（折内拟合）。数据中方差最大的方向是“A 区还是中路”，而不是“B 区放几人”；无论用哪种表征，等收益的 TOST 都成立，RQ2 的信号仍然脆弱。"));
+c.push(B("**CT 站位 × T 下包点：**下包回合中，下 B 时 T 的胜率高约 6pp，站位与下包点的交互不显著；该矩阵以下包为条件，只作描述。"));
+c.push(...Img("multimap/fig_multimap.png", 6.3, "图 11  三张地图分别分析的结果（95% 区间）"));
+c.push(...Img("supplementary/bayes/fig_bayes.png", 6.3, "图 12  贝叶斯补充：Δ 的后验与 ROPE、推断方法对比、Markov 状态依赖、RQ2b 层级收缩"));
 
 // 9 讨论
 c.push(Hd("9  讨论", HeadingLevel.HEADING_1));
@@ -226,7 +257,7 @@ c.push(Hd("10  局限", HeadingLevel.HEADING_1));
 [
   "收益只用回合胜负近似；保枪与存活人数对后续经济的影响未计入。",
   "10 秒站位是实际部署，不等于赛前计划；可能包含对 T 方早期动向的反应。",
-  "只分析 Dust2、S 级赛事、2024–2026 年；结论未必推广到其他地图或级别。",
+  "主分析只用 Dust2、S 级赛事、2024–2026 年；Mirage 与 Inferno 的复现是冻结后补充，其站位定义是事后确定的。",
   "观察性数据，所有结论都是关联，不能证明意图。",
   "“不可预测”只针对我们构造的信息；对手可能掌握更多（赛前研究、语音信息）。",
   "T 方进攻点只在下包回合可观测（54.5%），RQ4 存在选择偏差。",
@@ -236,7 +267,7 @@ c.push(Hd("10  局限", HeadingLevel.HEADING_1));
 // 11 结论
 c.push(Hd("11  结论", HeadingLevel.HEADING_1));
 c.push(P(`在 ${M.maps} 张 S 级 Dust2 地图、${M.rounds.toLocaleString()} 个回合上，职业 CT 的站位选择与 minimax 的两个核心预测一致：两种站位的胜率差在 ±1.5 个百分点以内，控制经济后站位基本前后独立，近期历史不提供可被利用的额外信息。各队伍有显著不同的风格，但这种风格是均衡允许的。附带地，我们发现 TAGNet 报告的历史关联源于经济混杂，并修复了公开数据中的下包点错误。整个分析经过预注册、仿真校准和一键复现，否定结果与肯定结果同等呈现。`));
-c.push(P("**未来工作：**利用 T 方位置推断未下包回合的进攻方向，估计完整的 CT × T 收益矩阵；为 Mirage、Inferno 等地图定义站位映射，检验结论能否推广。"));
+c.push(P("**未来工作：**利用 T 方位置推断未下包回合的进攻方向，估计完整的 CT × T 收益矩阵；为 Mirage、Inferno 的站位标签做人工核验，并解释 Inferno 上的超额可预测性从何而来。"));
 
 // 参考文献
 c.push(Hd("参考文献", HeadingLevel.HEADING_1));
@@ -255,29 +286,31 @@ c.push(Hd("参考文献", HeadingLevel.HEADING_1));
   "Wald, A., & Wolfowitz, J. (1940). On a test whether two samples are from the same population. Annals of Mathematical Statistics, 11(2), 147–162.",
   "Mantel, N., & Haenszel, W. (1959). Statistical aspects of the analysis of data from retrospective studies of disease. Journal of the National Cancer Institute, 22(4), 719–748.",
 ].forEach(t => c.push(new Paragraph({ children: runs(t, { size: 19 }), spacing: { after: 80 }, indent: { left: 360, hanging: 360 } })));
-c.push(Note("提交前请逐条核对卷期页码；Parshakov (2026) 与 TAGNet 的出版信息以出版方页面为准。"));
 
 // 附录
 c.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun({ text: "附录 A  偏离记录摘要", font: FONT })] }));
-c.push(P("冻结后共记录 25 条偏离（全文见 results/deviations.md），没有一条改变主结论。最重要的四条："));
+c.push(P(`冻结后共记录 ${NDEV} 条偏离（全文见 results/deviations.md），没有一条改变主结论。最重要的几条：`));
 c.push(Tbl(["偏离", "原因", "影响"], [
   ["RQ2b 改用置换检验，撤回预注册 bootstrap 的 p 值", "预注册方法在校准中误报 21.5%", "探索性，不影响主假设族"],
   ["H2 双侧 p 采用 |Z| 版本（0.042），等尾版本为 0.054", "计划只写“双侧”未规定形式", "两种版本 Holm 校正后都不显著"],
   ["站位主定义保留 S_10（S_20 的 κ = 0.495 未达标）", "规则有歧义；决定在看到结果后做出，已披露", "改用多数投票定义，结论不变"],
-  ["RQ1 剔除 17 个只有一个回合的对局单元；t 分布 df = 71", "组内变换后无信息；保守推断", "无"]], [3, 3, 2]));
+  ["RQ1 剔除 17 个只有一个回合的对局单元；t 分布 df = min(G) − 1", "组内变换后无信息；保守推断", "无"],
+  ["战队同队异名归一化（72 → 69 队，df 71 → 68）", "上游 slug 不一致导致队伍数虚高、跨折泄漏", "β 不变，区间与 p 只在小数位变化"],
+  ["冻结后补充：跨地图、贝叶斯、无监督站位、2×2 矩阵", "组内 review（GitHub issue #1–#4）", "不进入主假设族；主结论不变"]], [3, 3, 2]));
 c.push(Hd("附录 B  复现方式与文件", HeadingLevel.HEADING_1));
-c.push(P("python3 analysis/run_all.py --check  （约 1 分钟，重跑全部主分析、汇总与网页，并与参考数字比对；加 --full 另外重跑约 1 小时的校准仿真）"));
+c.push(P("python3 analysis/run_all.py --check  （约 2 分钟，重跑全部主分析、汇总与网页，并与参考数字比对；加 --supp 另外运行冻结后补充分析，加 --full 另外重跑约 1 小时的校准仿真）"));
 c.push(Tbl(["位置", "内容"], [
   ["analysis/data.py", "共享数据模块：样本规则、站位标签、序列、协变量"],
   ["analysis/rq1_equal_payoff.py · rq2_serial.py · rq2b_permutation.py · rq3_predict.py", "各研究问题的分析"],
+  ["analysis/sup_multimap.py · sup_bayes.py · sup_skm.py · sup_payoff2x2.py", "冻结后补充分析"],
   ["analysis/sim_harness.py · e1_label_validity.py", "检验校准与标签有效性"],
   ["analysis/make_summary.py · build_web.py · build_report.js", "汇总数字、补充图、网页、本报告"],
   ["results/", "全部结果表、图、各部分 notes.md、deviations.md"],
-  ["web/index.html", "交互网页（双击 web/启动网页.command 打开 http://localhost:8765）"],
+  ["web/index.html", "交互网页（macOS 双击 web/启动网页.command，Windows 双击 web/启动网页.bat）"],
   ["项目文档/", "研究设计文档 00–07 与冻结记录"]], [3.5, 4]));
 
 c.push(Hd("附录 C  幻灯片与视频素材对照", HeadingLevel.HEADING_1));
-c.push(P("建议 18 页、约 17–18 分钟、5 段讲解（每人一段，讲解时出镜）。“讲稿要点”可直接改写成台词。"));
+c.push(P("建议 19 页、约 17–18 分钟、5 段讲解（每人一段，讲解时出镜）。“讲稿要点”可直接改写成台词。"));
 c.push(Tbl(["页", "标题（结论句）", "素材", "讲稿要点", "时长"], [
   ["1", "职业 CS2 防守方是否在最优随机化？", "封面", "题目、组员、课程", "0:20"],
   ["2", "CT 站 A 还是站 B，就像点球扑左还是扑右", "图 2；网页回合查看器录屏", "用一个真实回合引入：B 区放几个人，猜错就以少打多", "0:50"],
@@ -294,9 +327,10 @@ c.push(Tbl(["页", "标题（结论句）", "素材", "讲稿要点", "时长"],
   ["13", `两种站位胜率差只有 ${pp(H1.beta_pp)}`, "图 6、7.3 表", "区间完全落在 ±5pp 内；15 种设定都一样", "1:20"],
   ["14", "控制经济后，站位基本独立", "图 7、7.4 表", "Z = −2.03 但 Holm 后不显著；信号脆弱", "1:10"],
   ["15", "历史几乎不提供额外预测", "图 8、7.5 表", "队伍习惯有用，历史没用；上限 0.1%", "1:10"],
-  ["16", "TAGNet 的历史关联来自经济", "第 8 节表", "χ² 很大但控制经济后消失；T 方临场读站位", "0:50"],
+  ["16", "TAGNet 的历史关联来自经济", "图 9、图 10", "χ² 很大但控制经济后消失；T 方临场读站位", "0:50"],
   ["17", "结论：与 minimax 一致", "图 4", "逐一回答三个问题；有风格但不可利用", "1:00"],
-  ["18", "局限与未来工作", "第 10–11 节", "收益近似、单地图、观察性；2×2 博弈与多地图", "0:40"]], [0.4, 2.6, 1.8, 3.4, 0.6]));
+  ["18", "换两张地图、换贝叶斯方法，结论仍然成立", "图 11、图 12", "Mirage/Inferno 等收益成立；Inferno 可预测但不可利用；后验 P(|Δ|<5pp) > 0.999", "0:50"],
+  ["19", "局限与未来工作", "第 10–11 节", "收益近似、观察性、事后定义的跨图标签；完整 2×2 博弈", "0:30"]], [0.4, 2.6, 1.8, 3.4, 0.6]));
 c.push(gap());
 c.push(P("**可能被问到的问题：**为什么 10 秒的站位能代表选择？（跨管线 99%、κ、承认是实际部署）· 样本这么大，显著就有意义吗？（等价带与效应量）· 为什么不用回合级置换？（破坏比赛与时间结构，校准显示会误报）· 为什么 M2 是正确基线？（均衡中知道混合比例无法获利）· 和 TAGNet 有什么不同？（假设检验 vs 模式发现；独立结果变量；经济控制）"));
 

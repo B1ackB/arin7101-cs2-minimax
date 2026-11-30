@@ -47,7 +47,7 @@ def main():
     rel = json.load(urllib.request.urlopen(f"https://api.github.com/repos/{REPO}/releases/tags/{TAG}"))
     assets = {x["name"]: x["browser_download_url"] for x in rel["assets"]}
     fetch(assets["clean_SHA256SUMS.txt"], OUT / "clean_SHA256SUMS.txt")
-    sums = dict(reversed(l.split()) for l in (OUT / "clean_SHA256SUMS.txt").read_text().splitlines() if l.strip())
+    sums = dict(reversed(l.split()) for l in (OUT / "clean_SHA256SUMS.txt").read_text(encoding="utf-8").splitlines() if l.strip())
     bad = []
     for name, url in assets.items():
         if name == "clean_SHA256SUMS.txt" or (name in OPTIONAL and not a.all):

@@ -5,7 +5,9 @@ e1_label_validity.py — 评估层 E1：站位标签 S_10 的测量有效性（�
   1. 时间稳定性：S_10 vs S_5 / S_15 / S_20 / S_maj 的一致率与 Cohen's kappa
   2. 死亡处理：只计存活 vs 计入死亡球员（t=10 所有 CT 行）→ B_10 / S_10 改变的回合数
   3. 人工核验工具包：按 S_10 分层抽 60 回合（种子 7101），画 10 秒 CT 位置（隐藏标签），
-     输出答案表（answer_key.csv）与两名评审的空白评分表（rating_sheet.csv）
+     输出答案表与两名评审的空白评分表（rating_sheet.csv）。
+     答案表写到 results/e1_answer_key_DO_NOT_OPEN/answer_key.csv（已加入 .gitignore，评审看不到）；
+     rating_sheet.csv 已有评分时不会被覆盖。评分完成后运行 python3 analysis/e1_human_kappa.py。
   4. 边界案例：B_10 ∈ {1,2} 且 ≥1 名存活 CT 位于 Mid/CT 区域
   （跨管线一致性已在 01_new_data_verification.py 完成：S_10 一致 99.0%，此处仅引用）
 
@@ -24,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from data import load_main, CLEAN, MAP, B_PLACES, SEED, ROOT  # noqa: E402
 
 OUT = ROOT / "results" / "e1"
+KEY_DIR = ROOT / "results" / "e1_answer_key_DO_NOT_OPEN"
 MID_PLACES = {"MidDoors", "Middle", "TopMid", "TopofMid", "Suicide", "Xbox", "Hole"}
 CT_PLACES = {"CTSpawn", "Side"}
 N_REVIEW = 60
@@ -102,16 +105,14 @@ def backdrop():
 
 
 def draw(ax, pc, bg, pts, title):
-    ax.hexbin(bg.X, bg.Y, gridsize=110, bins="log", cmap="Greys", mincnt=1, alpha=0.55, linewidths=0)
-    for r in pc.itertuples():
-        ax.plot(r.X, r.Y, marker="+", color="0.3", ms=5, alpha=0.7)
-        ax.text(r.X, r.Y + 45, r.place, fontsize=5.5, ha="center", color="0.25", alpha=0.85)
-    ax.scatter(pts.X, pts.Y, s=70, c="red", edgecolors="black", zorder=5)
-    for i, r in enumerate(pts.itertuples(), 1):
-        ax.text(r.X + 40, r.Y + 40, str(i), fontsize=7, color="darkred", zorder=6)
+    """官方 Dust2 小地图为底图（assets/radar），红点 = 10 秒时存活 CT。pc、bg 保留参数以兼容旧调用。"""
+    from plotstyle import draw_radar, radar_xy
+    draw_radar(ax, crop=(30, 1000, 15, 1010))
+    x, y = radar_xy(pts.X.values, pts.Y.values)
+    ax.scatter(x, y, s=80, c="#E8173A", edgecolors="white", linewidths=1.3, zorder=5)
+    for i, (xi, yi) in enumerate(zip(x, y), 1):
+        ax.text(xi + 12, yi - 12, str(i), fontsize=8, color="white", fontweight="bold", zorder=6)
     ax.set_title(title, fontsize=10)
-    ax.set_xlim(-2500, 2000); ax.set_ylim(-1300, 3400)
-    ax.set_aspect("equal"); ax.set_xticks([]); ax.set_yticks([])
 
 
 def review_kit(d, p10):
@@ -138,12 +139,17 @@ def review_kit(d, p10):
     for j, (sf, sa) in enumerate(sheets, 1):
         sf.suptitle(f"Dust2 CT positions at 10s after freeze end - sheet {j} (label hidden)", fontsize=13)
         sf.tight_layout(); sf.savefig(OUT / f"review_sheet_{j}.png", dpi=90); plt.close(sf)
-    smp[["review_id"] + key + ["ct_slug", "B_10", "S_10"]].to_csv(OUT / "answer_key.csv", index=False)
-    rs = pd.DataFrame({"review_id": smp.review_id})
-    for rater in ("rater1", "rater2"):
-        rs[f"{rater}_judgment(A/B/U)"] = ""
-    rs["notes"] = ""
-    rs.to_csv(OUT / "rating_sheet.csv", index=False)
+    KEY_DIR.mkdir(exist_ok=True)
+    smp[["review_id"] + key + ["ct_slug", "B_10", "S_10"]].to_csv(KEY_DIR / "answer_key.csv", index=False)
+    sheet = OUT / "rating_sheet.csv"
+    if sheet.exists() and pd.read_csv(sheet, dtype=str).iloc[:, 1:3].notna().any().any():
+        print("rating_sheet.csv 已有评分，保留不覆盖")
+    else:
+        rs = pd.DataFrame({"review_id": smp.review_id})
+        for rater in ("rater1", "rater2"):
+            rs[f"{rater}_judgment(A/B/U)"] = ""
+        rs["notes"] = ""
+        rs.to_csv(sheet, index=False)
     return smp
 
 

@@ -21,18 +21,22 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from data import load_main, SEED  # noqa: E402
 
-import matplotlib  # noqa: E402
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+from plotstyle import plt, C, W169, save  # noqa: E402  （统一英文 16:9 样式）
 
 OUT = HERE.parent / "results" / "rq1"
 OUT.mkdir(parents=True, exist_ok=True)
-plt.rcParams.update({"font.size": 12, "axes.titlesize": 13, "axes.labelsize": 12,
-                     "xtick.labelsize": 11, "ytick.labelsize": 11, "figure.dpi": 150,
-                     "axes.spines.top": False, "axes.spines.right": False,
-                     "font.sans-serif": ["Noto Sans CJK SC", "Noto Sans CJK JP", "PingFang SC",
-                                         "Heiti SC", "Arial Unicode MS", "DejaVu Sans"],
-                     "axes.unicode_minus": False})
+
+# 图中使用的英文标签（CSV 里的 spec 保持中文，网页按中文 spec 取数）
+EN = {"主模型（双向聚类）": "Primary: half FE, 2-way cluster", "推断：仅地图聚类": "Inference: map cluster only",
+      "推断：WCR wild bootstrap（ct_slug, Webb, 9999）": "Inference: wild bootstrap by team",
+      "RQ1c：S_15": "Label at 15 s", "RQ1c：S_maj": "Label: majority of 10/15/20 s",
+      "RQ1d：2024 年": "Year 2024 only", "RQ1d：2025 年": "Year 2025 only", "RQ1d：2026 年": "Year 2026 only",
+      "RQ1b：条件 logistic（按 half_id 分层）": "Conditional logit",
+      "E5：仅 5 人存活（alive_10==5）": "All 5 CTs alive", "E5：仅双方全起（both_full==1）": "Both teams full buy",
+      "E5：仅常规时间（ot==0）": "Regulation only", "E5：剔除 restart 地图": "Drop maps with restarts",
+      "E5：econ3 哑变量替代连续装备": "Economy as 3 bins", "E5：不加对局 FE（展示混杂）": "No half FE (confounded)",
+      "E5：队伍身份 = slug×年份（聚类）": "Team = name × year", "E5：留一队伍（β 范围）": "Leave-one-team-out (range)"}
+
 
 COVS = ["ct_eq_z", "t_eq_z", "score_diff", "ot"]
 SESOI = (0.05, 0.10)
@@ -267,21 +271,24 @@ def run_rq0(df):
     log(f"teams with >=50 CT rounds: {len(t50)}; share_B range {t50.share_B.min():.3f}–{t50.share_B.max():.3f}; "
         f"pooled {df.S_10.mean():.3f}")
 
-    # forest plot
-    fig, ax = plt.subplots(figsize=(8, 13))
-    yy = np.arange(len(t50))
-    ax.errorbar(t50.share_B, yy, xerr=[t50.share_B - t50.wilson_lo, t50.wilson_hi - t50.share_B],
-                fmt="o", color="#1f4e79", ecolor="#7f9fbf", capsize=2, ms=4)
-    ax.axvline(df.S_10.mean(), color="#c0392b", ls="--", lw=1.2, label=f"全样本 {df.S_10.mean():.2f}")
-    ax.set_yticks(yy)
-    ax.set_yticklabels([f"{s} (n={n})" for s, n in zip(t50.ct_slug, t50.n_ct_rounds)], fontsize=12)
-    ax.set_xlabel("B 侧重比例 P(S_10 = 1)，Wilson 95% CI")
-    ax.set_title("RQ0：各 CT 队伍的 B 侧重比例（CT 回合 ≥ 50 的 42 支）")
-    ax.set_xlim(0, 1)
-    ax.legend(loc="lower right", frameon=False)
+    # forest plot（双栏，16:9）
+    t50d = t50.sort_values("share_B", ascending=False).reset_index(drop=True)
+    half_n = int(np.ceil(len(t50d) / 2))
+    fig, axs = plt.subplots(1, 2, figsize=W169, sharex=True)
+    for a, part in zip(axs, (t50d.iloc[:half_n], t50d.iloc[half_n:])):
+        yy = np.arange(len(part))[::-1]
+        a.axvline(df.S_10.mean(), color=C["ink"], ls="--", lw=1.2)
+        a.errorbar(part.share_B, yy, xerr=[part.share_B - part.wilson_lo, part.wilson_hi - part.share_B],
+                   fmt="o", color=C["B"], ecolor="#9DB7D5", capsize=2, ms=5)
+        a.set_yticks(yy, [f"{s}  ({n})" for s, n in zip(part.ct_slug, part.n_ct_rounds)], fontsize=11)
+        a.set_ylim(-0.7, half_n - 0.3)
+        a.set_xlim(0, 0.85)
+        a.set_xlabel("Share of B-heavy rounds (Wilson 95% CI)")
+    axs[0].text(df.S_10.mean() + 0.01, half_n - 0.6, f"all teams {df.S_10.mean():.0%}", fontsize=11, color=C["ink"])
+    fig.suptitle(f"RQ0  Team styles differ: B-heavy share by CT team ({len(t50d)} teams with ≥ 50 CT rounds)",
+                 fontsize=17, fontweight="bold", x=0.01, ha="left")
     fig.tight_layout()
-    fig.savefig(OUT / "fig_rq0_forest.png")
-    plt.close(fig)
+    save(fig, OUT / "fig_rq0_forest.png")
 
     # 随机截距 logistic
     ml = ri_logit_ml(df.S_10.values, df.ct_slug.values)
@@ -482,7 +489,7 @@ def main():
                      beta_pp=prim["beta_pp"], ci95_lo=loo.beta_pp.min(), ci95_hi=loo.beta_pp.max(),
                      p=loo.p.max(), n=int(loo.n.min()),
                      note=f"区间列为 LOO β 的 min/max（min 剔除 {loo.dropped[imin]}，max 剔除 {loo.dropped[imax]}）；"
-                          f"p 列为 LOO 中最大 p；LOO p<0.05 的次数={int((loo.p < 0.05).sum())}/72"))
+                          f"p 列为 LOO 中最大 p；LOO p<0.05 的次数={int((loo.p < 0.05).sum())}/{len(loo)}"))
     log(f"LOO β range: {loo.beta_pp.min():.2f} – {loo.beta_pp.max():.2f} pp; max p={loo.p.max():.3f}")
 
     rob = pd.DataFrame(rows)
@@ -497,34 +504,33 @@ def main():
 
     # ---------------- 图 ----------------
     # 图 1：β1 + 90/95% CI + 等价带
-    fig, ax = plt.subplots(figsize=(8, 3.2))
-    ax.axvspan(-10, 10, color="#f3e5c0", alpha=0.6, label="±10pp")
-    ax.axvspan(-5, 5, color="#b8d8b8", alpha=0.8, label="SESOI ±5pp")
-    ax.axvline(0, color="k", lw=0.8)
+    fig, ax = plt.subplots(figsize=(13.33, 4.2))
+    ax.axvspan(-10, 10, color="#F6ECD2", label="±10 pp")
+    ax.axvspan(-5, 5, color=C["band"], label="equivalence band ±5 pp (SESOI)")
+    ax.axvline(0, color=C["ink"], lw=0.8, ls=":")
     yb = 0
-    ax.plot([prim["ci95_lo"], prim["ci95_hi"]], [yb, yb], color="#1f4e79", lw=2, label="95% CI（双向聚类）")
-    ax.plot([prim["ci90_lo"], prim["ci90_hi"]], [yb, yb], color="#c0392b", lw=6, alpha=0.8,
-            solid_capstyle="butt", label="90% CI（TOST）")
-    ax.plot(prim["beta_pp"], yb, "o", color="white", mec="k", ms=9, zorder=5)
-    ax.plot([wb["ci_lo"] * 100, wb["ci_hi"] * 100], [yb - 0.35] * 2, color="#555", lw=2, ls=":",
-            label="95% CI（WCR bootstrap）")
+    ax.plot([prim["ci95_lo"], prim["ci95_hi"]], [yb, yb], color=C["B"], lw=2.5, label="95% CI (2-way cluster)")
+    ax.plot([prim["ci90_lo"], prim["ci90_hi"]], [yb, yb], color=C["A"], lw=8, alpha=0.85,
+            solid_capstyle="butt", label="90% CI (used by TOST)")
+    ax.plot(prim["beta_pp"], yb, "o", color="white", mec=C["ink"], ms=11, zorder=5)
+    ax.plot([wb["ci_lo"] * 100, wb["ci_hi"] * 100], [yb - 0.4] * 2, color=C["mute"], lw=2.5, ls=":",
+            label="95% CI (wild bootstrap by team)")
     ax.set_ylim(-1, 1); ax.set_yticks([])
     ax.set_xlim(-11, 11)
-    ax.set_xlabel("β1：B 侧重 − A 侧重 的 CT 胜率差（百分点）")
-    ax.set_title(f"RQ1 主结果：β1 = {prim['beta_pp']:.2f}pp，p = {prim['p']:.3f}，"
-                 f"TOST(±5pp) p = {prim['tost5_p']:.1e}")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.32), ncol=3, frameon=False, fontsize=10)
+    ax.set_xlabel("Win-rate gap, B-heavy − A-heavy (percentage points)")
+    ax.set_title(f"RQ1  Equal payoffs: gap = {prim['beta_pp']:+.2f} pp (p = {prim['p']:.2f}); "
+                 f"equivalent within ±5 pp (TOST p = {prim['tost5_p']:.0e})", fontsize=16)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.3), ncol=3, frameon=False, fontsize=12)
     fig.tight_layout()
-    fig.savefig(OUT / "fig_rq1_primary.png", bbox_inches="tight")
-    plt.close(fig)
+    save(fig, OUT / "fig_rq1_primary.png")
 
     # 图 2：稳健性系数图
     pr = rob[rob.beta_pp.notna()].copy().iloc[::-1].reset_index(drop=True)
-    fig, ax = plt.subplots(figsize=(9, 0.42 * len(pr) + 1.5))
-    ax.axvspan(-5, 5, color="#b8d8b8", alpha=0.5)
-    ax.axvline(0, color="k", lw=0.8)
-    ax.axvline(prim["beta_pp"], color="#1f4e79", ls="--", lw=1)
-    colors = {"primary": "#c0392b", "inference": "#555555", "exploratory": "#8e44ad", "robustness": "#1f4e79"}
+    fig, ax = plt.subplots(figsize=W169)
+    ax.axvspan(-5, 5, color=C["band"])
+    ax.axvline(0, color=C["ink"], lw=0.8, ls=":")
+    ax.axvline(prim["beta_pp"], color=C["B"], ls="--", lw=1)
+    colors = {"primary": C["ink"], "inference": C["mute"], "exploratory": C["T"], "robustness": C["B"]}
     for i, rw in pr.iterrows():
         c = colors[rw.group]
         ax.plot([rw.ci95_lo, rw.ci95_hi], [i, i], color=c, lw=2)
@@ -532,13 +538,14 @@ def main():
         if "留一" in rw.spec:
             ax.plot([rw.ci95_lo, rw.ci95_hi], [i, i], "|", color=c, ms=10)
         ax.plot(rw.beta_pp, i, mk, color=c, ms=6)
-    ax.set_yticks(range(len(pr)))
-    ax.set_yticklabels([f"{s}  (n={int(n)})" for s, n in zip(pr.spec, pr.n)], fontsize=12)
-    ax.set_xlabel("β1（百分点），95% CI；绿色带 = ±5pp SESOI")
-    ax.set_title("RQ1 稳健性与探索性分析（留一行显示 β 的 min–max）")
+    ax.set_yticks(range(len(pr)), [f"{EN.get(s, s)}  (n={int(n):,})" for s, n in zip(pr.spec, pr.n)], fontsize=12)
+    ax.set_xlabel("Win-rate gap (pp), 95% CI;  green = ±5 pp equivalence band")
+    ax.set_title("RQ1  Every specification stays inside the equivalence band", fontsize=17)
+    from matplotlib.lines import Line2D
+    ax.legend(handles=[Line2D([], [], color=v, marker="o", lw=2, label=k) for k, v in colors.items()],
+              loc="lower right", fontsize=11, frameon=False)
     fig.tight_layout()
-    fig.savefig(OUT / "fig_rq1_robustness.png", bbox_inches="tight")
-    plt.close(fig)
+    save(fig, OUT / "fig_rq1_robustness.png")
 
     log(f"\ndone in {time.time() - t0:.1f}s")
     (OUT / "run_log.txt").write_text("\n".join(LOG), encoding="utf-8")

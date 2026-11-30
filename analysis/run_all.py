@@ -4,21 +4,24 @@ run_all.py — 一键复现全部结果（E6 可复现性）
     python3 analysis/run_all.py            # 主分析 + 汇总 + 网页（约 2–4 分钟）
     python3 analysis/run_all.py --full     # 另外重跑检验校准仿真（约 1 小时）
     python3 analysis/run_all.py --check    # 跑完后与 results/summary/key_numbers_reference.json 比对
+    python3 analysis/run_all.py --supp     # 另外运行冻结后补充分析（S_km、贝叶斯、2×2；需要 jax + numpyro，约 3 分钟）
 
 步骤
   1  data.py                  样本流
   2  e1_label_validity.py     标签有效性（E1）
   3  rq1_equal_payoff.py      RQ0 / RQ1
-  4  rq2_serial.py --skip-sim RQ2 / RQ2c / RQ2e（RQ2b 预注册版仅存档）
-  5  rq2b_permutation.py      RQ2b 置换版（经校准）
+  4  rq2_serial.py --skip-sim RQ2 / RQ2b（置换版，经校准）/ RQ2c / RQ2e
   6  rq3_predict.py           RQ3 / RQ3b / RQ4
   7  sim_harness.py           （--full）E2 校准
   8  make_summary.py          关键数字（含 Holm）+ 补充图
   9  build_web.py             生成 web/index.html
  10  build_report.js          生成 项目报告/项目报告.docx（需要 node 与 npm 包 docx；没有则跳过）
+ S   （--supp）sup_skm.py / sup_payoff2x2.py / sup_multimap.py / sup_bayes.py   冻结后补充分析（GitHub issue #1–#4）
+      贝叶斯仿真较慢，单独运行：sup_bayes.py --sim 8 --sim-part k（k = 0..4），再 --sim-summary
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -31,8 +34,7 @@ STEPS = [
     ["data.py"],
     ["e1_label_validity.py"],
     ["rq1_equal_payoff.py"],
-    ["rq2_serial.py", "--skip-sim"],
-    ["rq2b_permutation.py"],
+    ["rq2_serial.py", "--skip-sim"],          # 含 RQ2b 置换版（rq2b_permutation.rq2b_perm）
     ["rq3_predict.py"],
 ]
 CALIB = [
@@ -40,43 +42,66 @@ CALIB = [
     *[["sim_harness.py", "rq2", "--part", p, "--reps", "1000"]
       for p in ["null", "econ1", "econ2", "power_a", "power_b", "mh", "mhperm0", "mhperm1", "mhperm2", "mhperm3"]],
     ["sim_harness.py", "rq3", "--reps", "300"],
+    *[["sim_harness.py", "rq3aligned", "--part", str(k)] for k in range(9)],
     ["sim_harness.py", "plots"],
 ]
 FINAL = [["make_summary.py"], ["build_web.py"]]
+SUPP = [["sup_skm.py"], ["sup_payoff2x2.py"], ["sup_multimap.py"], ["sup_bayes.py"]]
 
 
 def run(cmd):
     t = time.time()
     print(f"\n>>> {' '.join(cmd)}", flush=True)
-    r = subprocess.run([sys.executable, str(HERE / cmd[0]), *cmd[1:]], cwd="/tmp" if Path("/tmp").exists() else None)
+    # PYTHONUTF8：中文 Windows（cp936）下子进程的 print/open 也统一用 UTF-8
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "1")}
+    r = subprocess.run([sys.executable, str(HERE / cmd[0]), *cmd[1:]], env=env,
+                       cwd="/tmp" if Path("/tmp").exists() else None)
     if r.returncode:
         sys.exit(f"失败：{cmd}")
     print(f"    完成（{time.time() - t:.0f}s）")
 
 
+# 只有置换 / bootstrap 得到的 p 值允许蒙特卡洛误差（±0.01）
+MC_P_KEYS = {"p", "p_eqtail", "p_holm", "wcb_p"}
+
+
+def _close(v, c, mc):
+    if c is None:
+        return False
+    if isinstance(v, (list, tuple)):
+        import numpy as np
+        return len(v) == len(c) and bool(np.allclose(v, c, rtol=1e-3, atol=1e-3 + (0.01 if mc else 0)))
+    if isinstance(v, float):
+        return abs(v - c) <= 1e-3 * max(1, abs(v)) + (0.01 if mc else 0)
+    return v == c
+
+
 def check():
-    cur = json.load(open(ROOT / "results/summary/key_numbers.json"))
-    ref = json.load(open(ROOT / "results/summary/key_numbers_reference.json"))
+    cur = json.load(open(ROOT / "results/summary/key_numbers.json", encoding="utf-8"))
+    ref = json.load(open(ROOT / "results/summary/key_numbers_reference.json", encoding="utf-8"))
     bad = []
     for sec in ["main", "H1", "H2", "H3", "holm_family"]:
         for k, v in ref[sec].items():
-            c = cur[sec].get(k)
-            if isinstance(v, float):
-                ok = abs(v - c) <= 1e-3 * max(1, abs(v)) + (0.01 if "p" in k else 0)  # 置换 p 有蒙特卡洛误差
-            else:
-                ok = v == c
-            if not ok:
-                bad.append((sec, k, v, c))
+            mc = k in MC_P_KEYS or (sec == "holm_family")
+            if not _close(v, cur[sec].get(k), mc):
+                bad.append((sec, k, v, cur[sec].get(k)))
     print("\n复现检查：", "全部一致" if not bad else bad)
     return not bad
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--supp", action="store_true")
     a = ap.parse_args()
-    for c in STEPS + (CALIB if a.full else []) + FINAL:
+    if not (ROOT / "data/cs2-s-tier-demos/clean-v1/rounds.parquet").exists():
+        sys.exit("找不到主数据 data/cs2-s-tier-demos/clean-v1/。请先运行：python3 analysis/download_data.py")
+    if not a.full and not (ROOT / "results/calibration/type1_summary.csv").exists():
+        print("提示：results/calibration/ 中没有校准结果，汇总图会缺少校准部分；需要时加 --full 重跑校准（约 1 小时）")
+    for c in STEPS + (CALIB if a.full else []) + (SUPP if a.supp else []) + FINAL:
         run(c)
     import shutil
     if shutil.which("node"):
