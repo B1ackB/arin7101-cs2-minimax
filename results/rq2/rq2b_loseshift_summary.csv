@@ -1,15 +1,20 @@
 ,value
-n,13191.0
-n_maps,763.0
+n,13191
+n_maps,763
 delta_MH_pp,1.7466656858215455
 lo,-0.1761404826710842
 hi,3.678309176294187
 boot_se_pp,0.9767859646266192
 z,1.78817647783178
 p_wald_boot,0.07374754001291713
-B,10000.0
+B,10000
 crude_diff_pp,1.147821898397261
 hetero_econ2eq1_pp,10.755290418374186
 hetero_lo,6.767874299087878
 hetero_hi,14.5907913633779
 hetero_p_wald_boot,6.955837844271752e-08
+p_wald_boot_RETRACTED,0.07374754001291713
+z_RETRACTED,1.78817647783178
+note,bootstrap 区间与 Wald p 未通过 E2 校准（零假设下误报 0.215），仅作描述；推断见 p_perm
+delta_minus_perm_mean_pp,1.018
+p_perm,0.2744

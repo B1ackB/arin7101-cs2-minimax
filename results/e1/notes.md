@@ -23,7 +23,7 @@
 - 样本：60 回合，S_10 = 0 和 S_10 = 1 各 30 个（种子 7101），顺序打乱，编号 R01–R60。
 - 图：`review_images/R01.png` … `R60.png`，以及 5 张 12 宫格总览图 `review_sheet_1..5.png`。图中画出 10 秒时存活 CT 的位置（红点），背景为 Dust2 位置密度和 place 中心点名称。**图上不显示 S、B_10、队伍和胜负。**
 - `rating_sheet.csv`：两名评审**各自独立**填写 A / B / U（无法判断）。
-- `answer_key.csv`：评审完成前不要打开。
+- 答案表已移到 `results/e1_answer_key_DO_NOT_OPEN/answer_key.csv`（不入库）。评分完成后运行 `python3 analysis/e1_human_kappa.py`。
 - 计算方法：评审与 S 的 κ（U 计为不一致，并另报剔除 U 后的 κ），要求 ≥ 0.7；同时报告两名评审之间的 κ。
 
 ## 4. 边界案例（`boundary_cases_summary.csv`、`boundary_cases_examples.csv`）

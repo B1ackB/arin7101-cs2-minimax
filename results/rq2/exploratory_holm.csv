@@ -1,5 +1,5 @@
 test,p_raw,p_holm
-RQ2b lose-shift Δ_MH (bootstrap Wald),0.07374754001291713,0.2212426200387514
-RQ2c both_full stratified perm,0.10218978102189781,0.2212426200387514
+RQ2b lose-shift Δ_MH (stratified permutation),0.2744,0.5488
+RQ2c both_full stratified perm,0.10218978102189781,0.30656934306569344
 RQ2e chi2 Y_lag1×S_10,2.4994584960332286e-13,9.997833984132914e-13
 RQ2e logit Y_lag1 (cluster map),0.5720047400640826,0.5720047400640826

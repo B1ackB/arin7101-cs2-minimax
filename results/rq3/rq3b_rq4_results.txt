@@ -1,7 +1,7 @@
-H3 gate: LLS=0.00031, p_boot=0.2141 -> gate=FAIL
+H3 gate: LLS=0.00031, p_boot=0.2140 -> gate=FAIL
 RQ3b: 不可估计（H3 未被拒绝，门槛未通过）
-RQ4 logit plant==A ~ pB(M3 OOF): pB: b=-0.268 (SE 0.322, p=0.4048)
+RQ4 logit plant==A ~ pB(M3 OOF): pB: b=-0.264 (SE 0.321, p=0.4104)
 RQ4 logit plant==A ~ S_10 actual: S_10: b=0.200 (SE 0.045, p=0.0000)
-RQ4 logit plant==A ~ pB + S_10: pB: b=-0.485 (SE 0.326, p=0.1372); S_10: b=0.210 (SE 0.045, p=0.0000)
-RQ4 n planted=8069; A-share by pB quintile: [0.561, 0.591, 0.569, 0.545, 0.557]
+RQ4 logit plant==A ~ pB + S_10: pB: b=-0.481 (SE 0.325, p=0.1396); S_10: b=0.210 (SE 0.045, p=0.0000)
+RQ4 n planted=8069; A-share by pB quintile: [0.561, 0.59, 0.569, 0.545, 0.557]
 RQ4 A-share | S_10=0: 0.544, | S_10=1: 0.594

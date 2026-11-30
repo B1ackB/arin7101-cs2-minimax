@@ -1,5 +1,8 @@
 # RQ2 序列独立：结果说明
 
+> **2026-11-30 更新：**探索性族 Holm 表（`exploratory_holm.csv`）改用 RQ2b 置换 p；`rq2b_loseshift_summary.csv` 中的 bootstrap p 改名为 `p_wald_boot_RETRACTED`。H2 另报中心化双侧 p = 0.047（主 p 0.042，等尾 0.054），三种口径 Holm 后都不显著。图已改为英文 16:9，RQ2b 图中 n < 30 的格子淡化显示。
+
+
 脚本：`analysis/rq2_serial.py`（运行 `python analysis/rq2_serial.py`，约 4 分钟；`--skip-sim` 跳过校准仿真）。种子 7101。数据：`load_main()`，只用 seq_len ≥ 2 的序列：1,617 条序列（其中 1,522 条两种站位都出现过），14,808 回合，13,191 次转移，763 张地图。
 
 ## 1. H2 主检验（分层 = 序列 × econ2）
@@ -44,7 +47,7 @@
 
 ## 4. 探索性分析（族内 Holm：`exploratory_holm.csv`）
 
-- **RQ2b 输后切换：** Δ_MH = **+1.75 pp，95% CI [−0.18, 3.68]**，原始 p = 0.074，Holm 后 0.22，不显著。分层表（`rq2b_loseshift_strata.csv`）：
+- **RQ2b 输后切换：** 观测 Δ_MH = +1.75 pp；预注册的 bootstrap 区间与 Wald p（0.074）**已撤回**（校准中误报 0.215，见 deviations）。经校准的置换版：扣除零分布均值后 **+1.02 pp，p = 0.274**，探索族 Holm 后 0.549，不显著。分层表（`rq2b_loseshift_strata.csv`）：
   - econ2=0 下赢后只有 5 和 6 个回合，MH 权重近似为 0。
   - econ2=1 下两层方向相反：S_lag1=0（A 侧重）输后切换率反而低 2.6pp [−5.0, −0.1]；S_lag1=1（B 侧重）输后切换率高 8.2pp [5.0, 11.3]。两层差值之差为 10.8pp [6.8, 14.6]（事后描述）。
   - 两层合起来等价于：输后无论上一回合怎么站，都更偏向 A 侧重，是 P(B) 的水平移动，不是单纯的“输了就换”。这与 econ2 内部仍有装备差异（例如输后的强起）可能有关。

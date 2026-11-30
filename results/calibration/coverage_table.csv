@@ -1,16 +1,20 @@
 target,true,reps,coverage,"pass_[0.93,0.97]"
-"RQ1 beta1 (2-way CI, t71)",0.0,10000,0.9423,True
-"RQ1 beta1 (2-way CI, t71)",0.0,10000,0.9409,True
-"RQ1 beta1 (2-way CI, t71)",0.0,10000,0.9415,True
-"RQ1 beta1 (2-way CI, t71)",0.01,10000,0.9385,True
-"RQ1 beta1 (2-way CI, t71)",0.02,10000,0.9439,True
-"RQ1 beta1 (2-way CI, t71)",0.03,10000,0.9433,True
-"RQ1 beta1 (2-way CI, t71)",0.04,10000,0.9392,True
-"RQ1 beta1 (2-way CI, t71)",0.05,10000,0.937,True
+"RQ1 beta1 (2-way CI, t(G-1))",0.0,10000,0.9434,True
+"RQ1 beta1 (2-way CI, t(G-1))",0.0,10000,0.939,True
+"RQ1 beta1 (2-way CI, t(G-1))",0.0,10000,0.9435,True
+"RQ1 beta1 (2-way CI, t(G-1))",0.01,10000,0.9409,True
+"RQ1 beta1 (2-way CI, t(G-1))",0.02,10000,0.943,True
+"RQ1 beta1 (2-way CI, t(G-1))",0.03,10000,0.9413,True
+"RQ1 beta1 (2-way CI, t(G-1))",0.04,10000,0.9421,True
+"RQ1 beta1 (2-way CI, t(G-1))",0.05,10000,0.9425,True
 RQ2b Delta_MH (lose_shift_beta0.0_rho0.0),0.0,1000,0.785,False
 RQ2b Delta_MH (lose_shift_beta0.05_rho0.0),0.0,1000,0.796,False
 RQ2b Delta_MH (lose_shift_beta0.05_rho0.3),0.0,1000,0.874,False
 RQ2b Delta_MH (lose_shift_beta0.05_rho0.6),0.0,1000,0.928,False
+"RQ3 LLS CI covers E[LLS] (aligned, kappa=0.0)",-0.0003405072386931039,300,0.9466666666666667,True
+"RQ3 LLS CI covers E[LLS] (aligned, kappa=0.1)",0.0006010971916773031,100,0.93,True
+"RQ3 LLS CI covers E[LLS] (aligned, kappa=0.2)",0.00343118447368863,100,0.92,False
+"RQ3 LLS CI covers E[LLS] (aligned, kappa=0.3)",0.008933526862594621,100,0.98,False
 RQ3 LLS CI covers E[LLS] (kappa=0.0),-0.0003814060924375,1000,0.96,True
 RQ3 LLS CI covers 0 (null; E[LLS]<0 due to overfit),0.0,1000,0.645,False
 RQ3 LLS CI covers E[LLS] (kappa=0.1),0.0005912085589384,300,0.9266666666666666,False
