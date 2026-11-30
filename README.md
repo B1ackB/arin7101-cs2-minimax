@@ -3,7 +3,7 @@
 **Do Professional CS2 Defenders Play Minimax? Testing Equal Payoffs, Serial Independence and Exploitability of CT Setups**
 
 更新日期：2026-11-30。
-状态：分析计划已于 2026-11-29 冻结；全部实验、报告和网页已完成。2026-11-30 按 GitHub issue #1–#4 完成：战队实体归一化（72 → 69 队）、跨地图复现、贝叶斯与无监督补充分析、校准与管线对齐、跨平台修复，图表统一为英文 16:9。待办：组员完成站位标签的人工核验，并制作英文幻灯片和视频。
+状态：分析计划已于 2026-11-29 冻结；全部实验、报告、网页与 23 页英文幻灯片（含 ~17.5 分钟讲稿备注与 4 人分工）已完成。2026-11-30 按 GitHub issue #1–#4 完成：战队实体归一化（72 → 69 队）、5 图跨地图复现、贝叶斯与无监督补充分析、2×2/Bellman MDP 补充、校准与管线对齐、跨平台修复，图表统一为英文 16:9。待办：补充 Group ID（如有）、完成站位标签人工核验并录制视频。
 
 **一句话结论：**在 763 张 S 级 Dust2 地图（14,851 个回合）上，职业 CT 的站位选择与 minimax 预测一致：
 - 两种站位的胜率差为 +0.12 个百分点，在 ±5pp 内可以判定为等价；
@@ -17,7 +17,7 @@
 | 交付物 | 位置 | 用途 |
 |---|---|---|
 | 项目报告 | [项目报告/项目报告.docx](项目报告/项目报告.docx)、[项目报告.pdf](项目报告/项目报告.pdf) | 23 页完整报告（含冻结后补充分析 8.1 节）；附录 C 是幻灯片与视频的逐页素材对照 |
-| 英文幻灯片 | [汇报幻灯片/CS2_Minimax_Slides.pptx](汇报幻灯片/CS2_Minimax_Slides.pptx)、[.pdf](汇报幻灯片/CS2_Minimax_Slides.pdf) | 20 页 16:9，含英文讲稿备注；数字自动读取结果文件，`node analysis/build_slides.js` 重新生成 |
+| 英文幻灯片 | [汇报幻灯片/CS2_Minimax_Slides.pptx](汇报幻灯片/CS2_Minimax_Slides.pptx)、[.pdf](汇报幻灯片/CS2_Minimax_Slides.pdf) | 23 页 16:9，含 4 人分工讲稿备注（MA Hengchao S01–05 / RUI Haojun S06–09 / HUANG Junzhe S10–16 / WU Zhentao S17–23，约 2,282 词 / 17.5 分钟）；队伍名录读自 `汇报幻灯片/team.json`，数字自动读取结果文件，`node analysis/build_slides.js` 重新生成 |
 | 交互网页 | `web/index.html` | 回合战术板、结论、数据、方法、校准、各研究问题结果；可用于录屏 |
 | 实验过程与结果 | [项目文档/07_实验过程与结果.md](项目文档/07_实验过程与结果.md) | 实验流程和结果的文字总入口 |
 | 结果文件 | `results/` | 所有结果表、原始图（英文 16:9）、各部分 notes.md、偏离记录 |
@@ -141,15 +141,15 @@ cd .. && node analysis/build_report.js     # 输出到 项目报告/项目报告
 ### 运行环境
 
 - 脚本中的路径都是相对项目根目录推算的，项目文件夹可以整体移动；但请保持内部结构不变。
-- `run_all.py` 会把各子脚本的工作目录设为 `/tmp`，这是为了避免和数据文件夹里的同名文件冲突，属于正常现象。
+- `run_all.py` 会把各子脚本的工作目录设为 `系统临时目录（tempfile.gettempdir()）`，这是为了避免和数据文件夹里的同名文件冲突，属于正常现象。
 - 图中的中文字体会依次尝试 PingFang SC、Noto Sans CJK SC 等。如果中文显示为方框，安装任意一种中文字体后重跑即可。
 - 置换检验和 bootstrap 都固定了随机种子 7101。不同机器上的数字应完全一致；如果最后几位小数不同，多半是依赖版本不同，请对照 `requirements.txt`。
 
 ### 待办
 
-1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图（V01–V60），独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后计算人工判断与标签之间的 κ。答案在 `results/e1_answer_key_DO_NOT_OPEN/answer_key.csv`（不入库，评审在自己的克隆里看不到。2026-11-30 已用新种子重新抽样：git 历史里能找到的是作废的第一批 R01–R60，与本批没有重叠）。两人都填完后运行 `python3 analysis/e1_human_kappa.py` 计算 κ（标准 ≥ 0.7）。重跑 `run_all.py` 不会覆盖已填写的评分表。
-2. **幻灯片与视频：**英文幻灯片已生成（`汇报幻灯片/`，20 页，每页有讲稿备注），首页组员姓名需要补上。视频约 17–18 分钟，每人讲一段并出镜。
-3. **提交前：**逐条核对参考文献的卷期和页码；在 Google Scholar 上再检索一次相关工作，并记录检索日期。
+1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图（V01–V60），独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后运行 `python3 analysis/e1_human_kappa.py` 计算 κ（标准 ≥ 0.7）。答案在 `results/e1_answer_key_DO_NOT_OPEN/answer_key.csv`（不入库，评审在自己的克隆里看不到。2026-11-30 已用新种子重新抽样：git 历史里能找到的是作废的第一批 R01–R60，与本批没有重叠）。重跑 `run_all.py` 不会覆盖已填写的评分表。
+2. **幻灯片与视频：**23 页英文幻灯片（`汇报幻灯片/CS2_Minimax_Slides.pptx` / `.pdf`）与 4 人讲稿备注已生成，4 位组员姓名已写入 `汇报幻灯片/team.json`；如分配到 Group ID，将其填入 `team.json` 的 `group_id` 并重跑 `node analysis/build_slides.js` 即可自动更新首页，随后按每人约 4.3–4.5 分钟分段出镜录屏（总计约 17.5 分钟）。
+3. **提交前：**已完成人类 κ 后重跑 `node analysis/build_slides.js` 与 PDF 导出以同步第 7/22 页核验状态；确认 `汇报幻灯片/team.json` 中的 Group ID。
 
 ---
 
@@ -183,7 +183,7 @@ cd .. && node analysis/build_report.js     # 输出到 项目报告/项目报告
 | `analysis/sup_skm.py` | 冻结后补充：k-means / GMM 无监督站位表征（issue #3） |
 | `analysis/sup_bayes.py` | 冻结后补充：贝叶斯 RQ1 / RQ2 Markov / RQ2b，NUTS–Laplace–VI 对比与 ROPE 仿真（issue #2，需要 jax + numpyro） |
 | `analysis/sup_payoff2x2.py` | 冻结后补充：CT 站位 × T 下包点的 2×2 收益矩阵（issue #1 剩余部分） |
-| `analysis/sup_multimap.py` | 冻结后补充：Mirage / Inferno 跨地图复现（issue #1） |
+| `analysis/sup_multimap.py` | 冻结后补充：Mirage / Inferno / Ancient / Anubis（含 Dust2 共 5 张图） 跨地图复现（issue #1） |
 | `analysis/plotstyle.py` | 全部图表的统一样式（英文、16:9、配色） |
 | `analysis/e1_human_kappa.py` | 人工核验评分完成后计算 κ |
 | `analysis/build_report.js` | 生成 `项目报告/项目报告.docx` |

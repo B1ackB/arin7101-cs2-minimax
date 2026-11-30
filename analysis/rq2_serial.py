@@ -443,7 +443,8 @@ def main(skip_sim=False):
     ax.scatter(rob.effect_pp, y, c=cols, s=80, zorder=3)
     for yi, (xv, p_) in zip(y, zip(rob.effect_pp, rob.p_perm_strat)):
         ax.annotate(f"p = {p_:.3f}", (xv, yi), xytext=(0, 9), textcoords="offset points", ha="center", fontsize=11,
-                    color=C["mute"])
+                    color=C["mute"], zorder=4,
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.9))
     ax.axvline(0, color=C["ink"], ls=":")
     ax.set_yticks(y, [ROB_EN.get(l_, l_) for l_ in rob.label])
     ax.set_ylim(-0.6, len(rob) - 0.25)
