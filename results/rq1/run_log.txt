@@ -71,4 +71,4 @@ E5：队伍身份 = slug×年份（聚类）                         β=  0.12pp
 leave-one-team-out ...
 LOO β range: -0.11 – 0.39 pp; max p=0.984
 
-done in 6.8s
+done in 6.7s

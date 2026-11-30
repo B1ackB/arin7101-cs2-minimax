@@ -1,10 +1,10 @@
-scenario,reps,perms,reject,ci_lo,ci_hi,test,delta
-markov_delta-0.05,500,999,1.0,1.0,1.0,stratified perm,-0.05
-markov_delta-0.03,500,999,1.0,1.0,1.0,stratified perm,-0.03
-markov_delta-0.02,500,999,0.98,0.9677284589394812,0.9922715410605188,stratified perm,-0.02
-markov_delta-0.01,500,999,0.498,0.4541734182578654,0.5418265817421345,stratified perm,-0.01
-markov_delta+0.00,500,999,0.064,0.0425464592013346,0.0854535407986653,stratified perm,0.0
-markov_delta+0.01,500,999,0.522,0.4782155126648718,0.5657844873351282,stratified perm,0.01
-markov_delta+0.02,500,999,0.97,0.9550473707997555,0.9849526292002444,stratified perm,0.02
-markov_delta+0.03,500,999,1.0,1.0,1.0,stratified perm,0.03
-markov_delta+0.05,500,999,1.0,1.0,1.0,stratified perm,0.05
+scenario,reps,perms,reject,ci_lo,ci_hi,test,delta,reject_eqtail,reject_centered
+markov_delta-0.05,500,999,1.0,1.0,1.0,stratified perm |Z| (primary),-0.05,1.0,1.0
+markov_delta-0.03,500,999,1.0,1.0,1.0,stratified perm |Z| (primary),-0.03,1.0,1.0
+markov_delta-0.02,500,999,0.992,0.9841914229721416,0.9998085770278584,stratified perm |Z| (primary),-0.02,0.98,0.98
+markov_delta-0.01,500,999,0.656,0.6143608159926255,0.6976391840073746,stratified perm |Z| (primary),-0.01,0.498,0.502
+markov_delta+0.00,500,999,0.054,0.0341886752386419,0.073811324761358,stratified perm |Z| (primary),0.0,0.064,0.058
+markov_delta+0.01,500,999,0.082,0.057950871882748,0.1060491281172519,stratified perm |Z| (primary),0.01,0.522,0.53
+markov_delta+0.02,500,999,0.744,0.7057459413290563,0.7822540586709437,stratified perm |Z| (primary),0.02,0.97,0.972
+markov_delta+0.03,500,999,0.998,0.9940839219619624,1.0019160780380376,stratified perm |Z| (primary),0.03,1.0,1.0
+markov_delta+0.05,500,999,1.0,1.0,1.0,stratified perm |Z| (primary),0.05,1.0,1.0

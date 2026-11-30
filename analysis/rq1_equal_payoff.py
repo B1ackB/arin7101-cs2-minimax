@@ -174,22 +174,27 @@ def wild_bootstrap(r, cluster_col="ct_slug", B=N_BOOT, seed=SEED, ci=True):
     others = [i for i in range(k) if i != j]
     Xr = X[:, others]
 
-    def t_stats(b0):
-        # 受限模型：y − b0·x_j 对其余变量回归
-        yr = y - b0 * X[:, j]
+    # 受限残差对 b0 是线性的：ũ(b0) = ũ(0) − b0·M x_j（M 为对其余变量回归的残差矩阵），
+    # 所以 β*−β_r 与聚类得分也都对 b0 线性。预先算好常数项和斜率项，brentq 每次迭代只做 O(B·G) 的运算
+    # （2026-11-30，issue #4；与逐次重算的结果在浮点误差内一致）。
+    h = XtX_inv[j]
+
+    def parts(yr):
         gr = np.linalg.lstsq(Xr, yr, rcond=None)[0]
         ur = yr - Xr @ gr
         s_r = np.zeros((G, k)); np.add.at(s_r, codes, X * ur[:, None])   # X_g'ũ_g
         A = XtX_inv @ s_r.T                                               # k × G
-        D = W @ A.T                                                       # B × k : β* − β_r
-        # 聚类得分 s*_g = w_g X_g'ũ_g − X_g'X_g (β* − β_r)
+        D = W @ A.T                                                       # B × k
         S = W[:, :, None] * s_r[None] - np.einsum("gkl,bl->bgk", XgXg, D)  # B × G × k
-        h = XtX_inv[j]                                                     # 行 j
-        # Var(β*_j) = c · Σ_g (h' s_g)^2
-        hs = S @ h                                                         # B × G
+        return S @ h, D[:, j]                                              # B × G, B
+
+    hs0, d0 = parts(y)                 # b0 = 0 的部分
+    hs1, d1 = parts(X[:, j])           # 对 b0 的斜率（取负号使用）
+
+    def t_stats(b0):
+        hs = hs0 - b0 * hs1
         var = c * (hs ** 2).sum(1)
-        tb = (D[:, j]) / np.sqrt(var)      # β*_j − b0 ，D 已是相对 β_r（其 j 分量为 b0）
-        return tb
+        return (d0 - b0 * d1) / np.sqrt(var)   # β*_j − b0
 
     b_hat = r["b"][j]
     V1, _ = cluster_vcov(X, r["u"], d[cluster_col].values, XtX_inv, n, k)

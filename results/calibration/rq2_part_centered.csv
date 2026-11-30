@@ -1,0 +1,3 @@
+scenario,reps,perms,reject,ci_lo,ci_hi,test
+null_iid_seq_x_econ2_stratperm_centered,1000,999,0.047,0.033882488589675255,0.060117511410324745,stratified perm (centered |Z|)
+econcycle_logOR2.0_stratperm_centered,1000,999,0.04,0.027854324226293543,0.05214567577370646,stratified perm (centered |Z|)

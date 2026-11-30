@@ -299,6 +299,12 @@ class RQ2:
         c = ok.sum() - (1 + 2 * n1 * n0 / n)[ok].sum()          # Z = (T + c) / sd
         sd = np.sqrt((2 * n1 * n0 * (2 * n1 * n0 - n) / (n ** 2 * (n - 1)))[ok].sum())
         p_abs = (1 + (np.abs((Tp + c) / sd) >= abs((t + c) / sd) - 1e-12).sum()) / (B + 1)
+        if both == "all":
+            # 中心化口径：按置换零分布的均值/标准差标准化后取 |·|（issue #4）
+            Zp = (Tp + c) / sd
+            mu, s_ = Zp.mean(), Zp.std(ddof=1)
+            p_cen = (1 + (np.abs((Zp - mu) / s_) >= abs(((t + c) / sd - mu) / s_) - 1e-12).sum()) / (B + 1)
+            return p_eq, p_abs, p_cen
         return p_eq, p_abs
 
     def markov(self, rng, p, delta):
@@ -418,8 +424,19 @@ def section_rq2(d, reps, rng, part, B=999, power_reps=500):
         pc = np.clip(m.p_strat, 0.05, 0.95)
         dls = (0.0, -0.01, 0.01, -0.02, 0.02) if part == "power_a" else (-0.03, 0.03, -0.05, 0.05)
         for dl in dls:
-            ps = [m.perm_p(m.markov(rng, pc, dl), rng, B, "strat") for _ in range(power_reps)]
-            rec(f"markov_delta{dl:+.2f}", ps, dict(test="stratified perm", delta=dl))
+            # 与主检验同一口径（|Z| 双侧，issue #4）；等尾版本一并记录
+            pp_ = np.array([m.perm_p(m.markov(rng, pc, dl), rng, B, "strat", both="all") for _ in range(power_reps)])
+            rec(f"markov_delta{dl:+.2f}", pp_[:, 1], dict(test="stratified perm |Z| (primary)", delta=dl,
+                                                          reject_eqtail=float((pp_[:, 0] <= 0.05).mean()),
+                                                          reject_centered=float((pp_[:, 2] <= 0.05).mean())))
+    elif part == "centered":
+        # 中心化口径的第一类错误（零模型与强经济周期），单独成段，不改变已有各段的随机数流
+        base = logit(np.clip(m.p_seq, 0.05, 0.95))
+        for lab, prob in (("null_iid_seq_x_econ2", lambda: m.p_strat),
+                          ("econcycle_logOR2.0", lambda: expit(base + 2.0 * (m.e - 0.5)))):
+            pc_ = [m.perm_p((rng.random(m.N) < prob()).astype(int), rng, B, "strat", both="all")[2]
+                   for _ in range(reps)]
+            rec(f"{lab}_stratperm_centered", pc_, dict(test="stratified perm (centered |Z|)"))
     elif part == "mh":
         # RQ2b：H2 成立（层内独立），H1 可不成立（站位使胜率 +beta），可选对局截距与 B 比例相关
         sb = np.bincount(m.half, m.p_strat) / np.bincount(m.half)
@@ -647,6 +664,9 @@ def section_plots():
     q2.to_csv(OUT / "rq2_calibration.csv", index=False)
     for r in q2.itertuples():
         pts.append((f"RQ2 {r.scenario}", r.reject, r.reps))
+    if (OUT / "rq2_part_centered.csv").exists():
+        for r in pd.read_csv(OUT / "rq2_part_centered.csv").itertuples():
+            pts.append((f"RQ2 {r.scenario}", r.reject, r.reps))
     for r in pd.read_csv(OUT / "rq2b_lose_shift_calibration.csv").itertuples():
         pts.append((f"RQ2b {r.scenario} [map bootstrap CI, as pre-registered]", r.reject, r.reps))
     mp_ = pd.concat([pd.read_csv(OUT / f"rq2_part_mhperm{i}.csv") for i in range(4)])
@@ -712,14 +732,18 @@ def section_plots():
     mde = p1.MDE80_2way_tG.iloc[0]
     if np.isfinite(mde):
         axs[0].axvline(mde * 100, ls=":", c=PC["A"])
-        axs[0].text(mde * 100 + 0.1, 0.45, f"MDE80 = {mde*100:.1f} pp", color=PC["A"], fontsize=13)
+        axs[0].text(mde * 100 + 0.1, 0.3, f"MDE80 = {mde*100:.1f} pp", color=PC["A"], fontsize=13)
     axs[0].set_xlabel("True win-rate gap (pp)"); axs[0].set_ylabel("Probability")
-    axs[0].set_title("RQ1 equal payoffs", fontsize=15); axs[0].legend(fontsize=11, frameon=False)
+    axs[0].set_title("RQ1 equal payoffs", fontsize=15); axs[0].legend(fontsize=11, frameon=True, facecolor="white", edgecolor="none", loc="center right")
     p2 = pd.concat([pd.read_csv(OUT / f"rq2_part_{p}.csv") for p in ("power_a", "power_b")]).sort_values("delta")
     p2.to_csv(OUT / "rq2_power_curve.csv", index=False)
-    axs[1].plot(p2.delta * 100, p2.reject, "o-", color=PC["B"], lw=2)
+    axs[1].plot(p2.delta * 100, p2.reject, "o-", color=PC["B"], lw=2, label="|Z| (reported p)")
+    if "reject_centered" in p2:
+        axs[1].plot(p2.delta * 100, p2.reject_centered, "s--", color=PC["T"], lw=2, label="centered |Z|")
+        axs[1].plot(p2.delta * 100, p2.reject_eqtail, "^:", color=PC["grey"], lw=2, label="equal-tail")
+        axs[1].legend(fontsize=11, frameon=True, facecolor="white", edgecolor="none", loc="lower left")
     axs[1].axhline(0.8, ls=":", c=PC["ink"]); axs[1].axhline(0.05, ls=":", c=PC["grey"])
-    axs[1].set_xlabel("True change in switch probability (pp)"); axs[1].set_ylabel("Power")
+    axs[1].set_xlabel("True switch-prob. change (pp)"); axs[1].set_ylabel("Power")
     axs[1].set_title("RQ2 serial independence", fontsize=15)
     if ra is not None:
         axs[2].plot(ra.kappa, ra.reject, "o-", color=PC["B"], lw=2, label="aligned with real pipeline")
@@ -727,7 +751,7 @@ def section_plots():
         p3 = pd.read_csv(OUT / "rq3_calibration.csv").sort_values("kappa")
         axs[2].plot(p3.kappa, p3.reject, "s--", color=PC["grey"], lw=1.5, label="earlier light version")
     axs[2].axhline(0.8, ls=":", c=PC["ink"]); axs[2].axhline(0.05, ls=":", c=PC["grey"])
-    axs[2].set_xlabel("True dependence on last setup κ (logit)"); axs[2].set_ylabel("Power")
+    axs[2].set_xlabel("Lag dependence κ (logit)"); axs[2].set_ylabel("Power")
     axs[2].set_title("RQ3 excess predictability", fontsize=15); axs[2].legend(fontsize=11, frameon=False)
     fig.suptitle("Power of each test on the real data structure", fontsize=17, fontweight="bold", x=0.01, ha="left")
     fig.tight_layout(); save(fig, OUT / "power_curves.png")
@@ -768,7 +792,7 @@ def main():
         offs = 40 + int(a.part)
     if a.section == "rq2":
         offs = 20 + ["null", "econ1", "econ2", "power_a", "power_b", "mh",
-                     "mhperm0", "mhperm1", "mhperm2", "mhperm3"].index(a.part)
+                     "mhperm0", "mhperm1", "mhperm2", "mhperm3", "centered"].index(a.part)
     rng = np.random.default_rng([a.seed, offs])
     if a.section == "plots":
         return section_plots()

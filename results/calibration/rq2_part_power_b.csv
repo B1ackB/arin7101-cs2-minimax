@@ -1,5 +1,5 @@
-scenario,reps,perms,reject,ci_lo,ci_hi,test,delta
-markov_delta-0.03,500,999,1.0,1.0,1.0,stratified perm,-0.03
-markov_delta+0.03,500,999,1.0,1.0,1.0,stratified perm,0.03
-markov_delta-0.05,500,999,1.0,1.0,1.0,stratified perm,-0.05
-markov_delta+0.05,500,999,1.0,1.0,1.0,stratified perm,0.05
+scenario,reps,perms,reject,ci_lo,ci_hi,test,delta,reject_eqtail,reject_centered
+markov_delta-0.03,500,999,1.0,1.0,1.0,stratified perm |Z| (primary),-0.03,1.0,1.0
+markov_delta+0.03,500,999,0.998,0.9940839219619625,1.0019160780380376,stratified perm |Z| (primary),0.03,1.0,1.0
+markov_delta-0.05,500,999,1.0,1.0,1.0,stratified perm |Z| (primary),-0.05,1.0,1.0
+markov_delta+0.05,500,999,1.0,1.0,1.0,stratified perm |Z| (primary),0.05,1.0,1.0
