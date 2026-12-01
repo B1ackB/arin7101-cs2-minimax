@@ -283,7 +283,7 @@ input[type=search]{font:inherit;font-size:14px;padding:7px 12px;border:1px solid
   <div class="ch-head"><div class="k" data-en="Team Styles" data-zh="队伍风格">Team Styles</div><div><h2 id="rq0H"></h2><p id="rq0P"></p></div></div>
   <div class="body"><div class="panel">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0" data-en="B-heavy Share by Team" data-zh="各队伍 B 侧重比例">B-heavy Share by Team</h3><input type="search" id="tq" placeholder="Search team, e.g. vitality" aria-label="Search team"></div>
-    <p class="sub" style="margin-top:6px" data-en="Teams with ≥ 50 CT rounds; bars show 95% Wilson CI; dashed line = 41.4% overall mean. Click any team to inspect its rounds above." data-zh="CT 回合 ≥ 50 的队伍；线为 Wilson 95% 区间；虚线为全体平均 41.4%。点击队伍，可在顶部战术板查看它的回合">Teams with ≥ 50 CT rounds; bars show 95% Wilson CI; dashed line = 41.4% overall mean. Click any team to inspect its rounds above.</p>
+    <p class="sub" id="rq0Sub" style="margin-top:6px"></p>
     <svg class="chart" id="forest"></svg></div></div>
 </section>
 
@@ -325,7 +325,7 @@ input[type=search]{font:inherit;font-size:14px;padding:7px 12px;border:1px solid
 </section>
 
 <section id="multimap" class="ch">
-  <div class="ch-head"><div class="k" data-en="5-Map Generality" data-zh="五图推广">5-Map Generality</div><div><h2 id="mmH">5-Map Cross-Topology Generality (71,169 Rounds, 3,615 Maps)</h2>
+  <div class="ch-head"><div class="k" data-en="5-Map Generality" data-zh="五图推广">5-Map Generality</div><div><h2 id="mmH">5-Map Cross-Topology Generality</h2>
   <p id="mmP" data-en="Objective inclusion rule (≥ 400 legal maps, horizontal dual-site topology, 10s-vs-15s κ ≥ 0.60, outcome-blind) selects all 5 active horizontal maps. Equal payoffs hold on 5/5 maps; chokepoint maps show mild persistence yet zero win-rate exploitability." data-zh="客观地图纳入规则（合法地图 ≥ 400、水平双包点、10s vs 15s κ ≥ 0.60、对胜负盲视）选出全部 5 张主流水平图。5/5 张图均通过 ±5pp 等收益检验；窄通道图有轻度惯性，但均无胜率可利用性。">Objective inclusion rule (≥ 400 legal maps, horizontal dual-site topology, 10s-vs-15s κ ≥ 0.60, outcome-blind) selects all 5 active horizontal maps. Equal payoffs hold on 5/5 maps; chokepoint maps show mild persistence yet zero win-rate exploitability.</p></div></div>
   <div class="body">
     <div class="panel">
@@ -354,14 +354,14 @@ input[type=search]{font:inherit;font-size:14px;padding:7px 12px;border:1px solid
     </div>
 
     <div class="panel">
-      <h3 data-en="2. Spatial Continuous GMM (κ=0.61) &amp; 4-Snapshot Trajectory HMM (5–20s)" data-zh="2. 连续空间 GMM（κ=0.61）与 4 时点高斯 HMM（5–20s）">2. Spatial Continuous GMM (κ=0.61) &amp; 4-Snapshot Trajectory HMM (5–20s)</h3>
+      <h3 id="skmH">2. Spatial Continuous GMM &amp; 4-Snapshot Trajectory HMM (5–20s)</h3>
       <p class="sub" id="skmSub"></p>
       <svg class="chart" id="skmChart"></svg>
       <div style="overflow-x:auto;margin-top:10px"><table id="skmT"></table></div>
     </div>
 
     <div class="panel">
-      <h3 data-en="3. All-Round 15s T-Intent (AUC=0.73) vs. Planted Collider &amp; MR12 Bellman MDP Payoff" data-zh="3. 全回合 15s T 进攻意向（AUC=0.73）vs. 下包碰撞偏倚与 MR12 Bellman 动态收益">3. All-Round 15s T-Intent (AUC=0.73) vs. Planted Collider &amp; MR12 Bellman MDP Payoff</h3>
+      <h3 id="bellH">3. All-Round 15s T-Intent vs. Planted Collider &amp; MR12 Bellman MDP Payoff</h3>
       <p class="sub" id="bellSub"></p>
       <div class="cols">
         <div><h4 style="margin:6px 0 8px;font-size:14.5px" data-en="2×2 Game: Planted Selection vs. All-Round 15s T-Intent" data-zh="2×2 博弈：下包条件偏倚 vs. 全回合 15s 意向">2×2 Game: Planted Selection vs. All-Round 15s T-Intent</h4><div id="mat2x2"></div></div>
@@ -396,31 +396,32 @@ const tip=$("#tip");
 function hover(e,html){e.addEventListener("mousemove",ev=>{tip.innerHTML=html;tip.style.opacity=1;tip.style.left=Math.min(ev.clientX+14,innerWidth-310)+"px";tip.style.top=(ev.clientY+14)+"px"});e.addEventListener("mouseleave",()=>tip.style.opacity=0)}
 const scale=(d0,d1,r0,r1)=>v=>r0+(v-d0)/(d1-d0)*(r1-r0);
 
-// Extract p_pred dynamically from K.RQ4_text
+// Extract p_pred dynamically from W.rq4_summary / K.RQ4_text
 const _mPred=/pB\(M3 OOF\):.*?p=([\d.]+)/.exec(K.RQ4_text||"");
-const P_RQ4_PRED=_mPred?Number(_mPred[1]):0.41;
+const P_RQ4_PRED=(W.rq4_summary&&W.rq4_summary.p_pred!=null)?Number(W.rq4_summary.p_pred):(_mPred?Number(_mPred[1]):NaN);
 
 // Map board setup
-const cv=$("#map"),RIMG=new Image(),REDRAW=[];RIMG.src=RADAR_SRC;
+const cv=$("#map"),RIMG=new Image(),PENDING_CANVAS=new Map();RIMG.src=RADAR_SRC;
 const CX0=30,CX1=1000,CY0=15,CY1=760;
 function proj(w,h){const s=Math.min(w/(CX1-CX0),h/(CY1-CY0)),ox=(w-(CX1-CX0)*s)/2,oy=(h-(CY1-CY0)*s)/2;
   return [x=>ox+((x+2476)/4.4-CX0)*s,y=>oy+((3239-y)/4.4-CY0)*s,s,ox,oy]}
 function drawMap(c,key,S,opt={}){
-  if(!opt.again)REDRAW.push(()=>drawMap(c,key,S,{...opt,again:true}));
-  const g=c.getContext("2d"),w=c.width,h=c.height,[sx,sy,k,ox,oy]=proj(w,h),r=opt.r||Math.max(6,w/80);
+  const loaded=RIMG.complete&&RIMG.naturalWidth>0;
+  if(!loaded)PENDING_CANVAS.set(c,()=>drawMap(c,key,S,opt));
+  const g=c.getContext("2d"),w=c.width,h=c.height,[sx,sy,k,ox,oy]=proj(w,h),r=opt.r??Math.max(6,w/80);
   g.fillStyle="#1B1F24"; g.fillRect(0,0,w,h);
-  if(RIMG.complete&&RIMG.naturalWidth) g.drawImage(RIMG,CX0,CY0,CX1-CX0,CY1-CY0,ox,oy,(CX1-CX0)*k,(CY1-CY0)*k);
+  if(loaded) g.drawImage(RIMG,CX0,CY0,CX1-CX0,CY1-CY0,ox,oy,(CX1-CX0)*k,(CY1-CY0)*k);
   const col=S?C.B:C.A,halo=S?"rgba(80,150,255,.35)":"rgba(255,90,120,.35)";
   (W.points[key]||[]).forEach(p=>{g.beginPath();g.arc(sx(p[0]),sy(p[1]),r*2,0,7);g.fillStyle=halo;g.fill();
     g.beginPath();g.arc(sx(p[0]),sy(p[1]),r,0,7);g.fillStyle=col;g.fill();g.lineWidth=Math.max(2,r/3);g.strokeStyle="#fff";g.stroke()});
 }
-RIMG.onload=()=>REDRAW.splice(0).forEach(fn=>fn());
+RIMG.onload=()=>{const fns=[...PENDING_CANVAS.values()];PENDING_CANVAS.clear();fns.forEach(fn=>fn());};
 
 const byTeam={};W.rounds.forEach(r=>(byTeam[r.ct_slug]=byTeam[r.ct_slug]||[]).push(r));
 const teams=Object.keys(byTeam).sort();let cur={team:byTeam.vitality?"vitality":teams[0],i:0};
 $("#team").innerHTML=teams.map(t=>`<option>${t}</option>`).join("");$("#team").value=cur.team;
 function showRound(){
-  const r=byTeam[cur.team][cur.i];drawMap(cv,r.key,r.S_10,{again:!RIMG.complete});
+  const r=byTeam[cur.team][cur.i];drawMap(cv,r.key,r.S_10);
   const lab=r.S_10?`<span style="color:var(--B)">${tr("B-heavy","B 侧重")}</span>`:`<span style="color:var(--A)">${tr("A-heavy","A 侧重")}</span>`;
   const winTxt=r.Y?tr("CT win","CT 胜"):tr("T win","T 胜");
   const plTxt=r.plant_site?(tr(", T plant ",", T 下包 ")+r.plant_site):"";
@@ -563,6 +564,11 @@ function renderAll(){
     "Between-team heterogeneity is highly significant (LRT p < 10⁻³⁰). Yet minimax only requires each setup to yield equal payoffs within a team — knowing a team's base rate does not yield an exploitable win-rate edge.",
     "队伍间差异高度显著（似然比检验 p < 10⁻³⁰）。但这并不矛盾：minimax 只要求每种选择对自己无差异，不要求每队都五五开。知道对手爱站 B，并不能让你赢得更多。"
   );
+  const bSharePct=f(100*M.B_weighted/M.rounds,1);
+  $("#rq0Sub").textContent=tr(
+    `Teams with ≥ 50 CT rounds; bars show 95% Wilson CI; dashed line = ${bSharePct}% overall mean. Click any team to inspect its rounds above.`,
+    `CT 回合 ≥ 50 的队伍；线为 Wilson 95% 区间；虚线为全体平均 ${bSharePct}%。点击队伍，可在顶部战术板查看它的回合`
+  );
   function drawForest(q=""){const w=1000,cols=2,per=Math.ceil(T0.length/cols),rh=20,h=per*rh+40,s=svg($("#forest"),w,h),cw=w/cols,g0=M.B_weighted/M.rounds;
    for(let c=0;c<cols;c++){const L=c*cw+130,R=c*cw+cw-30,x=scale(0.1,0.7,L,R);
     [0.2,0.4,0.6].forEach(t=>{add(s,"line",{x1:x(t),x2:x(t),y1:4,y2:h-26,stroke:C.grid});add(s,"text",{x:x(t),y:h-8,"text-anchor":"middle"},t*100+"%")});
@@ -610,8 +616,8 @@ function renderAll(){
    add(s,"line",{x1:x(H2.Z),x2:x(H2.Z),y1:24,y2:h-28,stroke:C.A,"stroke-width":2.5});
    add(s,"text",{x:x(H2.Z)-6,y:18,"text-anchor":"end",class:"lab"},`${tr("Observed Z","观测 Z")} = ${f(H2.Z)}`).style.fontWeight=700;
    add(s,"text",{x:w-10,y:18,"text-anchor":"end"},`${tr("Pink = two-sided tail","粉色 = 同样极端")} (p = ${f(H2.p,3)})`)})();
-  const rn=LANG==="zh"?{primary:"主分析（10 秒）",S_15:"标签改用 15 秒",S_maj:"标签改用多数投票","alive_10==5":"只看 5 人存活","ot==0 (regulation)":"只看常规时间","econ3 strata":"经济分三档","exclude restart maps":"剔除有重开的地图",RQ2c_both_full:"只看双方全起"}
-    :{primary:"Primary (10s)",S_15:"15s label (S_15)",S_maj:"Majority vote (S_maj)","alive_10==5":"5 CTs alive","ot==0 (regulation)":"Regulation only","econ3 strata":"econ3 strata","exclude restart maps":"Drop restart maps",RQ2c_both_full:"Both full-buy"};
+  const rn=LANG==="zh"?{primary:"主分析（10 秒）",S_15:"标签改用 15 秒",S_maj:"标签改用多数投票","alive_10==5":"只看 5 人存活","ot==0 (regulation)":"只看常规时间",ot_reset_split:"加时重置切分序列","econ3 strata":"经济分三档","exclude restart maps":"剔除有重开的地图",RQ2c_both_full:"只看双方全起"}
+    :{primary:"Primary (10s)",S_15:"15s label (S_15)",S_maj:"Majority vote (S_maj)","alive_10==5":"5 CTs alive","ot==0 (regulation)":"Regulation only",ot_reset_split:"Split at OT resets","econ3 strata":"econ3 strata","exclude restart maps":"Drop restart maps",RQ2c_both_full:"Both full-buy"};
   ciForest($("#rq2rob"),K.RQ2_robustness.map((r,i)=>({name:rn[r.label]||r.label,est:r.effect_pp,lo:r.effect_pp_lo,hi:r.effect_pp_hi,main:i===0,col:i===0?C.ink:(r.p_perm_strat<0.05?C.A:"#8A97A6"),
    tip:`${rn[r.label]||r.label}<br>${tr("Excess switch","超额切换")} ${pp(r.effect_pp)}, Z = ${f(r.Z)}, p = ${f(r.p_perm_strat,3)}`})),{w:520,L:150,lo:-2,hi:1,ticks:[-2,-1,0,1]});
 
@@ -661,11 +667,18 @@ function renderAll(){
     add(s,"text",{x:x0+bw/2,y:h-12,"text-anchor":"middle"},`Q${i+1} (${f(100*r.pB,0)}%)`);hover(b,`${tr("Predicted P(B-heavy) ≈","CT 站 B 的预测概率约")} ${f(100*r.pB,0)}% (n = ${r.n}): ${tr("T A-plant","T 在 A 点下包")} ${f(100*r.share_A,1)}%`)});
    add(s,"text",{x:w-4,y:12,"text-anchor":"end"},`${tr("No trend","没有趋势")} (p = ${f(P_RQ4_PRED,2)})`)})();
 
+  const rq4s=W.rq4_summary||{};
+  const s0Pct=rq4s.share_A_given_S0!=null?f(100*rq4s.share_A_given_S0,1):"—";
+  const s1Pct=rq4s.share_A_given_S1!=null?f(100*rq4s.share_A_given_S1,1):"—";
+  const yrRows=[2024,2025,2026].map(y=>{
+    const hit=K.RQ1_robustness.find(r=>String(r.spec).includes(String(y)));
+    return hit?`${y}: ${pp(hit.beta_pp)}`:`${y}: —`;
+  });
   $("#exT").innerHTML=`<thead><tr><th>${tr("Analysis","分析")}</th><th>${tr("Result","结果")}</th><th>${tr("Interpretation","解读")}</th></tr></thead><tbody>`+[
    [tr("Lose-shift (perm)","输后换站位"),tr(`${pp(K.RQ2b.delta_minus_perm_mean_pp)} after null subtraction, p = ${f(K.RQ2b.p_two_sided,2)}`,`扣除零分布后 ${pp(K.RQ2b.delta_minus_perm_mean_pp)}，p = ${f(K.RQ2b.p_two_sided,2)}`),`<span class="pill">${tr("No lose-shift","没有“输了就换”")}</span>`],
    [tr("TAGNet history link","TAGNet 的历史关联"),tr(`χ² = ${f(E.chi2,1)}; controlled OR = ${f(E.OR_adj)} [${f(E.OR_ci[0])}, ${f(E.OR_ci[1])}]`,`χ² = ${f(E.chi2,1)}；控制经济后 OR = ${f(E.OR_adj)} [${f(E.OR_ci[0])}, ${f(E.OR_ci[1])}]`),`<span class="pill mid">${tr("Economy confounding","来自经济混杂")}</span>`],
-   [tr("T-side anticipation","T 方是否预判"),tr("Unrelated to predicted setup (p = "+f(P_RQ4_PRED,2)+"); reacts to actual setup (54.4% → 59.4% A)","与 CT 的预测站位无关；与 CT 实际站位相关（B 侧重时 59.4% 打 A，A 侧重时 54.4%）"),`<span class="pill">${tr("In-round reaction","临场读站位，不是预判")}</span>`],
-   [tr("By year","分年份"),tr("2024: −0.50 pp; 2025: +1.04 pp; 2026: −0.47 pp (all n.s.)","2024：−0.50pp；2025：+1.04pp；2026：−0.47pp，均不显著"),`<span class="pill ok">${tr("Stable across patches","跨版本稳定")}</span>`]
+   [tr("T-side anticipation","T 方是否预判"),tr(`Unrelated to predicted setup (p = ${f(P_RQ4_PRED,2)}); reacts to actual setup (${s0Pct}% → ${s1Pct}% A)`,`与 CT 的预测站位无关（p = ${f(P_RQ4_PRED,2)}）；与 CT 实际站位相关（B 侧重时 ${s1Pct}% 打 A，A 侧重时 ${s0Pct}%）`),`<span class="pill">${tr("In-round reaction","临场读站位，不是预判")}</span>`],
+   [tr("By year","分年份"),tr(yrRows.join("; ")+" (all n.s.)",yrRows.join("；")+"（均不显著）"),`<span class="pill ok">${tr("Stable across patches","跨版本稳定")}</span>`]
   ].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("")+"</tbody>";
 
   // 5-Map Generality
@@ -674,26 +687,29 @@ function renderAll(){
   renderTriangulation();
 
   // Limits & Deviations
+  const p2s=(W.supp&&W.supp.payoff2x2&&W.supp.payoff2x2.summary)||{};
+  const shPl=p2s.share_planted!=null?f(100*p2s.share_planted,1):"—";
+  const aucT15=(p2s.allround_t15&&p2s.allround_t15.validation_on_planted&&p2s.allround_t15.validation_on_planted.auc_wB_T15_vs_plant_site)!=null?f(p2s.allround_t15.validation_on_planted.auc_wB_T15_vs_plant_site,2):"—";
   const lims=LANG==="zh"?[
     "收益只用回合胜负近似，未直接把保枪与残局经济写入主模型（补充节 3 已用 MR12 Bellman MDP 检验并证实等价）。",
     "10 秒站位是实际部署，不等同于赛前计划。",
     "主分析只用 Dust2、S 级赛事、2024–2026 年；其余 4 张地图为冻结后补充复现。",
     "观察性数据，所有结论都是关联，不能证明意图。",
     "“不可预测”只针对我们构造的信息，对手可能掌握更多。",
-    "下包点仅在 54.3% 下包回合观测；全回合 15s T 意向（AUC 0.73）已消除此选择偏倚。"
+    `下包点仅在 ${shPl}% 下包回合观测；全回合 15s T 意向（AUC ${aucT15}）已消除此选择偏倚。`
   ]:[
     "Primary payoff uses round win; multi-round saved-weapon dynamics are tested separately via MR12 Bellman MDP in Stat-ML Triangulation.",
     "10 s positions capture realized deployment, not unobservable pre-round verbal calls.",
     "Frozen primary sample covers Dust2 S-tier 2024–2026; 4 additional horizontal maps are post-freeze replications.",
     "Observational data: findings establish statistical consistency with minimax, not causal intent.",
     "Unpredictability is bounded by our engineered feature set; opponents may use richer video/comms cues.",
-    "Bomb plants occur in 54.3% of rounds; all-round 15 s T-intent (AUC 0.73) removes plant selection bias."
+    `Bomb plants occur in ${shPl}% of rounds; all-round 15 s T-intent (AUC ${aucT15}) removes plant selection bias.`
   ];
   $("#limList").innerHTML=lims.map(x=>`<li>${x}</li>`).join("");
   $("#devS").textContent=tr(`Deviations log: ${W.dev_rows.length} post-freeze changes — none alter primary conclusions`,`偏离记录：冻结后的 ${W.dev_rows.length} 处改动，没有一条改变主结论`);
   const md=s=>s.replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/`(.+?)`/g,"<code>$1</code>").replace(/\\\|/g,"|");
-  $("#devT").innerHTML=`<thead><tr><th>${tr("Section","部分")}</th><th>${tr("Change","改了什么")}</th><th>${tr("Reason","为什么")}</th><th>${tr("Changes Main?","影响主结论？")}</th></tr></thead><tbody>`+
-   W.dev_rows.map(r=>`<tr><td>${r[1]}</td><td>${md(r[2])}</td><td>${md(r[3])}</td><td>${md(r[4])}</td></tr>`).join("")+"</tbody>";
+  $("#devT").innerHTML=`<thead><tr><th>${tr("Date","日期")}</th><th>${tr("Section","部分")}</th><th>${tr("Change","改了什么")}</th><th>${tr("Reason","为什么")}</th><th>${tr("Changes Main?","影响主结论？")}</th></tr></thead><tbody>`+
+   W.dev_rows.map(r=>`<tr><td style="white-space:nowrap">${r[0]}</td><td>${r[1]}</td><td>${md(r[2])}</td><td>${md(r[3])}</td><td>${md(r[4])}</td></tr>`).join("")+"</tbody>";
 
   $("#foot .wrap").innerHTML=tr(
     "ARIN 7101 Statistics in Artificial Intelligence · Final Project. Reproduce: <code>python analysis/run_all.py --check</code>. Report: <code>项目报告/</code>.",
@@ -742,8 +758,8 @@ function renderTriangulation(){
   // 1. Bayes
   const bay=(supp.bayes||{}).rq1||[], mk=(supp.bayes||{}).markov||{};
   if(bay.length){
-    const nutsW=bay.find(r=>r.prior==="weak"&&r.method==="NUTS"), viW=bay.find(r=>r.prior==="weak"&&String(r.method).includes("VI")), lapW=bay.find(r=>r.prior==="weak"&&String(r.method).includes("Laplace"));
-    const sdDrop=nutsW&&viW?f(100*(1-viW.delta_sd_pp/nutsW.delta_sd_pp),0):"26";
+    const nutsW=bay.find(r=>r.prior==="weak"&&r.method==="NUTS"), viW=bay.find(r=>r.prior==="weak"&&String(r.method).includes("VI"));
+    const sdDrop=nutsW&&viW?f(100*(1-viW.delta_sd_pp/nutsW.delta_sd_pp),0):"—";
     $("#bayesSub").textContent=tr(
       `Posterior P(|Δ|<5pp) > 99.9% across all priors. Mean-field ADVI underestimates posterior SD by ${sdDrop}%; Laplace preserves marginal Δ yet blows up near-zero log-variance components.`,
       `全部先验下后验 P(|Δ|<5pp) > 99.9%。平均场 ADVI 低估后验标准差约 ${sdDrop}%；Laplace 边际效应准但接近 0 的对数方差分量严重失真。`
@@ -751,26 +767,37 @@ function renderTriangulation(){
     const brows=bay.map((r,i)=>({
       name:`${r.method} (${r.prior})`,est:r.delta_mean_pp,lo:r.cri95_lo_pp,hi:r.cri95_hi_pp,main:i===0,
       col:String(r.method).includes("VI")?C.T:(String(r.method).includes("Laplace")?C.A:C.B),
-      rlabel:`${pp(r.delta_mean_pp)} (SD=${f(r.delta_sd_pp,2)}) · ROPE>99.9%`,
+      rlabel:`${pp(r.delta_mean_pp)} (SD=${f(r.delta_sd_pp,2)}) · ${r.P_abs_lt_5pp>=0.999?"ROPE>99.9%":"ROPE="+f(100*r.P_abs_lt_5pp,1)+"%"}`,
       tip:`<b>${r.method} (${r.prior})</b><br>Δ = ${pp(r.delta_mean_pp)} [${f(r.cri95_lo_pp)}, ${f(r.cri95_hi_pp)}]<br>SD = ${f(r.delta_sd_pp,2)} pp · P(|Δ|<2pp) = ${f(100*r.P_abs_lt_2pp,1)}%`
     }));
     ciForest($("#bayesChart"),brows,{w:960,rh:28,L:225,Rpad:255,lo:-5.6,hi:5.6,band:[-5,5],ticks:[-5,-2.5,0,2.5,5],unit:"pp"});
+    const pLt2=nutsW?f(100*nutsW.P_abs_lt_2pp,1):"—";
     $("#bayesCards").innerHTML=[
-      [nutsW?`+${f(nutsW.delta_mean_pp,2)} pp (SD ${f(nutsW.delta_sd_pp,2)})`:"—",tr("NUTS Posterior (weak) · P(|Δ|<2pp) = 98.8%","NUTS 后验（弱先验）· P(|Δ|<2pp) = 98.8%")],
+      [nutsW?`+${f(nutsW.delta_mean_pp,2)} pp (SD ${f(nutsW.delta_sd_pp,2)})`:"—",tr(`NUTS Posterior (weak) · P(|Δ|<2pp) = ${pLt2}%`,`NUTS 后验（弱先验）· P(|Δ|<2pp) = ${pLt2}%`)],
       [viW?`−${sdDrop}% SD (${f(viW.delta_sd_pp,2)} pp)`:`−${sdDrop}% SD`,tr("Mean-Field ADVI Underdispersion vs. NUTS","平均场 ADVI 相比 NUTS 的方差低估")],
       [mk.beta_adj_mean!=null?`β = ${f(mk.beta_adj_mean,3)} [${f(mk.beta_adj_cri95[0],3)}, ${f(mk.beta_adj_cri95[1],3)}]`:"—",tr("Markov RQ2 (null-adjusted + SE propagated)","Markov RQ2（零均值校正 + SE 传播）")]
     ].map(x=>`<div class="kpi-card"><b>${x[0]}</b><span>${x[1]}</span></div>`).join("");
   }
 
   // 2. SKM
-  const skm1=(supp.skm||{}).rq1||[], skm2=(supp.skm||{}).rq2||[], agr=(supp.skm||{}).agreement||[], bnd=((supp.skm||{}).boundary||[])[0]||{};
+  const skm1=(supp.skm||{}).rq1||[], skm2=(supp.skm||{}).rq2||[], agr=(supp.skm||{}).agreement||[], bnd0=((supp.skm||{}).boundary||[])[0]||{};
   if(skm1.length){
-    $("#skmSub").textContent=tr(
-      `5D discrete count GMM collapses on the simplex (κ = -0.02, 0.5% interior weights). Continuous 2D Spatial GMM (κ = 0.61) & 4-snapshot HMM (κ = 0.59) recover soft boundary probabilities (16.6% / 8.3% in 0.1–0.9) while confirming 100% TOST ±5pp & nullifying RQ2 stickiness.`,
-      `离散 5D 计数 GMM 在单形上退化坍缩（κ = -0.02）。连续 2D 空间 GMM（κ = 0.61）与 4 时点 HMM（κ = 0.59）恢复出平滑边界概率，证实 100% 等收益且消除了 RQ2 微弱固守信号。`
-    );
     const kMap=Object.fromEntries(agr.filter(a=>a.vs==="S_10").map(a=>[a.label,a]));
-    const q2Map=Object.fromEntries(skm2.map(r=>[r.S,r]));
+    const q2Map=Object.fromEntries(skm2.map(r=>[r.label,r]));
+    const kapSp=kMap.S_spatial?f(kMap.S_spatial.kappa,2):"—";
+    const kapHm=kMap.S_hmm?f(kMap.S_hmm.kappa,2):"—";
+    const kapGmm=kMap.S_gmm?f(kMap.S_gmm.kappa,2):"—";
+    const bGmm=bnd0.r_gmm_in_0p3_0p7!=null?f(100*bnd0.r_gmm_in_0p3_0p7,1):"—";
+    const bSp=bnd0.r_spatial_in_0p1_0p9!=null?f(100*bnd0.r_spatial_in_0p1_0p9,1):"—";
+    const bHm=bnd0.gamma_10_in_0p1_0p9!=null?f(100*bnd0.gamma_10_in_0p1_0p9,1):"—";
+    $("#skmH").textContent=tr(
+      `2. Spatial Continuous GMM (κ=${kapSp}) & 4-Snapshot Trajectory HMM (5–20s)`,
+      `2. 连续空间 GMM（κ=${kapSp}）与 4 时点高斯 HMM（5–20s）`
+    );
+    $("#skmSub").textContent=tr(
+      `5D discrete count GMM collapses on the simplex (κ = ${kapGmm}, ${bGmm}% in (0.3, 0.7)). Continuous 2D Spatial GMM (κ = ${kapSp}) & 4-snapshot HMM (κ = ${kapHm}) recover soft boundary probabilities (${bSp}% / ${bHm}% in 0.1–0.9) while confirming 100% TOST ±5pp & nullifying RQ2 stickiness.`,
+      `离散 5D 计数 GMM 在单形上退化坍缩（κ = ${kapGmm}，区间权重 ${bGmm}%）。连续 2D 空间 GMM（κ = ${kapSp}）与 4 时点 HMM（κ = ${kapHm}）恢复出平滑边界概率（0.1–0.9 内占 ${bSp}% / ${bHm}%），证实 100% 等收益且消除了 RQ2 微弱固守信号。`
+    );
     const pickSpecs=["S_10","S_km2","S_km3","S_gmm","S_spatial","r_spatial","S_hmm","gamma_10"];
     const srows=pickSpecs.map(sp=>skm1.find(r=>r.S===sp)).filter(Boolean).map((r,i)=>({
       name:r.spec,est:r.beta_pp,lo:r.ci95_lo,hi:r.ci95_hi,main:i===0,
@@ -792,18 +819,33 @@ function renderTriangulation(){
   // 3. 2x2 & Bellman
   const p2=supp.payoff2x2||{}, bell=(supp.bellman||{}).rq1||[], bmdp=(supp.bellman||{}).mdp||{};
   if(p2.summary){
-    const s2=p2.summary, ar=s2.allround_t15||{}, val=ar.validation_on_planted||{}, ms=ar.median_split||{}, pm=ar.plant_share_matched_split||{};
-    const surv=(bmdp.survivor_retention||{}).net_surv_eq_k||{};
-    $("#bellSub").textContent=tr(
-      `Planted-only 2×2 suffers bomb-plant collider bias (T plant-B appears +6.4 pp dominant). Unconditional 15s T-intent (n=${ar.n_allround?.toLocaleString()}, AUC=${f(val.auc_wB_T15_vs_plant_site,3)}) restores zero interaction (p=0.66) & zero T-strategy shift (43.5% vs 43.7%). Net saved gun diff = +$${Math.round(1000*(surv.coef||0.004))} (p=${f(surv.p||0.985,3)}).`,
-      `仅看下包回合的 2×2 矩阵存在碰撞选择偏倚；全回合 15s T 进攻意向（n=${ar.n_allround?.toLocaleString()}，AUC=${f(val.auc_wB_T15_vs_plant_site,3)}）消除了该偏倚，交互 p=0.66，T 方向无偏移（43.5% vs 43.7%）。净存活保枪装备差 +$${Math.round(1000*(surv.coef||0.004))}（p=${f(surv.p||0.985,3)}）。`
+    const s2=p2.summary, ar=s2.allround_t15??{}, val=ar.validation_on_planted??{}, pm=ar.plant_share_matched_split??{};
+    const wh=p2.within_half??[];
+    const plRow=wh.find(r=>String(r.spec).includes("(a) Planted"));
+    const intRow=wh.find(r=>String(r.spec).includes("e-plant_share_matched"));
+    const plDom=plRow?f(plRow.beta_pp,1):"—";
+    const pInt=intRow?f(intRow.p,2):"—";
+    const bA=pm.obs_t_B_lean_given_A!=null?f(100*pm.obs_t_B_lean_given_A,1):"—";
+    const bB=pm.obs_t_B_lean_given_B!=null?f(100*pm.obs_t_B_lean_given_B,1):"—";
+    const aucTxt=val.auc_wB_T15_vs_plant_site!=null?f(val.auc_wB_T15_vs_plant_site,2):"—";
+    const aucTxt3=val.auc_wB_T15_vs_plant_site!=null?f(val.auc_wB_T15_vs_plant_site,3):"—";
+    const surv=(bmdp.survivor_retention??{}).net_surv_eq_k??{};
+    const survDoll=surv.coef!=null?Math.round(1000*surv.coef):null;
+    const survP=surv.p!=null?f(surv.p,3):"—";
+    $("#bellH").textContent=tr(
+      `3. All-Round 15s T-Intent (AUC=${aucTxt}) vs. Planted Collider & MR12 Bellman MDP Payoff`,
+      `3. 全回合 15s T 进攻意向（AUC=${aucTxt}）vs. 下包碰撞偏倚与 MR12 Bellman 动态收益`
     );
-    const pmFE=(pm.matrix_ct_win_fe_adjusted||[[0.501,0.4875],[0.4996,0.4924]]);
-    const plM=s2.matrix_ct_win||[[0.2269,0.1802],[0.2406,0.1843]];
+    $("#bellSub").textContent=tr(
+      `Planted-only 2×2 suffers bomb-plant collider bias (T plant-B appears +${plDom} pp dominant). Unconditional 15s T-intent (n=${ar.n_allround?.toLocaleString()}, AUC=${aucTxt3}) restores zero interaction (p=${pInt}) & zero T-strategy shift (${bA}% vs ${bB}%). Net saved gun diff = ${survDoll!=null?(survDoll>=0?"+":"")+"$"+survDoll:"—"} (p=${survP}).`,
+      `仅看下包回合的 2×2 矩阵存在碰撞选择偏倚（看似 +${plDom} pp 占优）；全回合 15s T 进攻意向（n=${ar.n_allround?.toLocaleString()}，AUC=${aucTxt3}）消除了该偏倚，交互 p=${pInt}，T 方向无偏移（${bA}% vs ${bB}%）。净存活保枪装备差 ${survDoll!=null?(survDoll>=0?"+":"")+"$"+survDoll:"—"}（p=${survP}）。`
+    );
+    const pmFE=pm.matrix_ct_win_fe_adjusted??[[NaN,NaN],[NaN,NaN]];
+    const plM=s2.matrix_ct_win??[[NaN,NaN],[NaN,NaN]];
     $("#mat2x2").innerHTML=`<table><thead><tr><th>${tr("CT Setup \\ T Action","CT \\ T 策略")}</th><th class=n>${tr("Planted A / B","下包 A / B")}</th><th class=n>${tr("15s A-lean / B-lean (FE-adj)","全回合 15s A / B (FE调整)")}</th></tr></thead><tbody>`+
       `<tr><td><b>${tr("CT A-heavy","CT A 侧重")}</b></td><td class=n>${f(100*plM[0][0],1)}% / ${f(100*plM[0][1],1)}%</td><td class=n>${f(100*pmFE[0][0],1)}% / ${f(100*pmFE[0][1],1)}%</td></tr>`+
       `<tr><td><b>${tr("CT B-heavy","CT B 侧重")}</b></td><td class=n>${f(100*plM[1][0],1)}% / ${f(100*plM[1][1],1)}%</td><td class=n>${f(100*pmFE[1][0],1)}% / ${f(100*pmFE[1][1],1)}%</td></tr>`+
-      `<tr><td><b>${tr("Key stats","核心指标")}</b></td><td class=n><span class="pill bad">${tr("Collider","碰撞偏倚")} +6.4pp</span></td><td class=n><span class="pill ok">p_int = 0.66 · AUC ${f(val.auc_wB_T15_vs_plant_site,2)}</span></td></tr></tbody></table>`;
+      `<tr><td><b>${tr("Key stats","核心指标")}</b></td><td class=n><span class="pill bad">${tr("Collider","碰撞偏倚")} +${plDom}pp</span></td><td class=n><span class="pill ok">p_int = ${pInt} · AUC ${aucTxt}</span></td></tr></tbody></table>`;
 
     if(bell.length){
       const keep=["Y_t","U_fh_g0.8","U_fh_g0.9","U_fh_g1.0","net_surv_eq_norm"];

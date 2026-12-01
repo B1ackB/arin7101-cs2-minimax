@@ -13,6 +13,7 @@ e1_label_validity.py — 评估层 E1：站位标签 S_10 的测量有效性（�
 
 运行：python3 analysis/e1_label_validity.py   → results/e1/
 """
+import argparse
 import sys
 from pathlib import Path
 import numpy as np
@@ -34,6 +35,7 @@ N_REVIEW = 60
 # 改用新种子重新抽样，并排除第一批回合；新编号为 V01–V60，避免与旧编号混淆。
 REVIEW_SEED = 20261130
 OLD_SAMPLE = ROOT / "results" / "e1_answer_key_DO_NOT_OPEN" / "answer_key_v1_leaked.csv"
+EXCLUDED_V1 = OUT / "excluded_v1_rounds.csv"
 
 
 def kappa(a, b):
@@ -119,12 +121,13 @@ def draw(ax, pc, bg, pts, title):
     ax.set_title(title, fontsize=10)
 
 
-def review_kit(d, p10):
+def review_kit(d, p10, regen_review=False):
     key = ["map_uid", "real_round"]
     rng = np.random.default_rng(REVIEW_SEED)
     old = set()
-    if OLD_SAMPLE.exists():
-        o = pd.read_csv(OLD_SAMPLE)
+    excl_path = OLD_SAMPLE if OLD_SAMPLE.exists() else EXCLUDED_V1
+    if excl_path.exists():
+        o = pd.read_csv(excl_path)
         old = set(zip(o.map_uid, o.real_round))
     fresh = ~pd.Series(list(zip(d.map_uid, d.real_round)), index=d.index).isin(old)
     picks = []
@@ -134,51 +137,60 @@ def review_kit(d, p10):
     smp = pd.concat(picks).sample(frac=1, random_state=REVIEW_SEED).reset_index(drop=True)
     smp["review_id"] = [f"V{i:02d}" for i in range(1, len(smp) + 1)]
     assert not (set(zip(smp.map_uid, smp.real_round)) & old), "新样本不得与已泄露的第一批重叠"
-    pc, bg = backdrop()
     img = OUT / "review_images"; img.mkdir(parents=True, exist_ok=True)
-    for f_old in img.glob("*.png"):          # 清掉旧图（含已泄露批次 R01–R60）
-        f_old.unlink()
-    alive = p10[p10.alive]
-    sheets = [plt.subplots(3, 4, figsize=(16, 13)) for _ in range(len(smp) // 12)]
-    for i, r in smp.iterrows():
-        pts = alive[(alive.map_uid == r.map_uid) & (alive.real_round == r.real_round)]
-        title = f"{r.review_id}  (CT alive at 10s: {len(pts)})"
-        fig, ax = plt.subplots(figsize=(7, 7))
-        draw(ax, pc, bg, pts, title)
-        fig.tight_layout(); fig.savefig(img / f"{r.review_id}.png", dpi=110); plt.close(fig)
-        sf, sa = sheets[i // 12]
-        draw(sa.flat[i % 12], pc, bg, pts, title)
-    for j, (sf, sa) in enumerate(sheets, 1):
-        sf.suptitle(f"Dust2 CT positions at 10s after freeze end - sheet {j} (label hidden)", fontsize=13)
-        sf.tight_layout(); sf.savefig(OUT / f"review_sheet_{j}.png", dpi=90); plt.close(sf)
+    if regen_review or not (img / "V01.png").exists():
+        pc, bg = backdrop()
+        for f_old in img.glob("*.png"):          # 清掉旧图（含已泄露批次 R01–R60）
+            f_old.unlink()
+        alive = p10[p10.alive]
+        sheets = [plt.subplots(3, 4, figsize=(16, 13)) for _ in range(len(smp) // 12)]
+        for i, r in smp.iterrows():
+            pts = alive[(alive.map_uid == r.map_uid) & (alive.real_round == r.real_round)]
+            title = f"{r.review_id}  (CT alive at 10s: {len(pts)})"
+            fig, ax = plt.subplots(figsize=(7, 7))
+            draw(ax, pc, bg, pts, title)
+            fig.tight_layout(); fig.savefig(img / f"{r.review_id}.png", dpi=110); plt.close(fig)
+            sf, sa = sheets[i // 12]
+            draw(sa.flat[i % 12], pc, bg, pts, title)
+        for j, (sf, sa) in enumerate(sheets, 1):
+            sf.suptitle(f"Dust2 CT positions at 10s after freeze end - sheet {j} (label hidden)", fontsize=13)
+            sf.tight_layout(); sf.savefig(OUT / f"review_sheet_{j}.png", dpi=90); plt.close(sf)
     KEY_DIR.mkdir(exist_ok=True)
-    smp[["review_id"] + key + ["ct_slug", "B_10", "S_10"]].to_csv(KEY_DIR / "answer_key.csv", index=False)
+    smp[["review_id"] + key + ["ct_slug", "B_10", "S_10"]].to_csv(
+        KEY_DIR / "answer_key.csv", index=False, lineterminator="\n"
+    )
     sheet = OUT / "rating_sheet.csv"
     cur = pd.read_csv(sheet, dtype=str) if sheet.exists() else None
-    if cur is not None and cur.iloc[:, 1:3].notna().any().any() and list(cur.review_id) == list(smp.review_id):
-        print("rating_sheet.csv 已有评分，保留不覆盖")
+    if cur is not None and list(cur.review_id) == list(smp.review_id):
+        if cur.iloc[:, 1:3].notna().any().any():
+            print("rating_sheet.csv 已有评分，保留不覆盖")
+        else:
+            print("rating_sheet.csv 已存在且编号一致，保留不覆盖")
     else:
         rs = pd.DataFrame({"review_id": smp.review_id})
         for rater in ("rater1", "rater2"):
             rs[f"{rater}_judgment(A/B/U)"] = ""
         rs["notes"] = ""
-        rs.to_csv(sheet, index=False)
+        rs.to_csv(sheet, index=False, lineterminator="\n")
     return smp
 
 
-def main():
+def main(regen_review=False):
     OUT.mkdir(parents=True, exist_ok=True)
     d = load_main()
     p10 = load_pos10()
-    st = stability(d); st.to_csv(OUT / "kappa_stability.csv", index=False); print(st.to_string())
-    dc = dead_check(d, p10); dc.to_csv(OUT / "dead_player_check.csv", index=False); print(dc.T)
+    st = stability(d); st.to_csv(OUT / "kappa_stability.csv", index=False, lineterminator="\n"); print(st.to_string())
+    dc = dead_check(d, p10); dc.to_csv(OUT / "dead_player_check.csv", index=False, lineterminator="\n"); print(dc.T)
     bt, ex = boundary(d, p10)
-    bt.to_csv(OUT / "boundary_cases_summary.csv", index=False); ex.to_csv(OUT / "boundary_cases_examples.csv", index=False)
+    bt.to_csv(OUT / "boundary_cases_summary.csv", index=False, lineterminator="\n")
+    ex.to_csv(OUT / "boundary_cases_examples.csv", index=False, lineterminator="\n")
     print(bt.to_string())
-    smp = review_kit(d, p10)
+    smp = review_kit(d, p10, regen_review=regen_review)
     print("review sample S_10 counts:", smp.S_10.value_counts().to_dict())
-    pd.crosstab(d.B_10.clip(upper=4), d.S_10).to_csv(OUT / "B10_distribution.csv")
+    pd.crosstab(d.B_10.clip(upper=4), d.S_10).to_csv(OUT / "B10_distribution.csv", lineterminator="\n")
 
 
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--regen-review", action="store_true", help="重新生成 V01..V60.png 与 review_sheet_*.png")
+    main(regen_review=ap.parse_args().regen_review)

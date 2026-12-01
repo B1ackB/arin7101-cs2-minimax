@@ -35,7 +35,8 @@ import json  # noqa: E402
 OUT = ROOT / "results" / "rq2"
 OUT.mkdir(parents=True, exist_ok=True)
 ROB_EN = {"primary": "Primary (10 s label)", "S_15": "Label at 15 s", "S_maj": "Label: majority 10/15/20 s",
-          "alive_10==5": "All 5 CTs alive", "ot==0 (regulation)": "Regulation only", "econ3 strata": "Economy in 3 strata",
+          "alive_10==5": "All 5 CTs alive", "ot==0 (regulation)": "Regulation only",
+          "ot_reset_split": "Split sequences at OT resets", "econ3 strata": "Economy in 3 strata",
           "exclude restart maps": "Drop maps with restarts", "RQ2c_both_full": "Both teams full buy"}
 B_PERM = 10_000
 B_BOOT = 10_000
@@ -202,6 +203,25 @@ def reform(sub):
     return _add_sequences(sub.drop(columns=["seq_id", "seq_pos", "seq_len", "S_lag1", "S_lag2", "Y_lag1"]))
 
 
+def split_ot_sequences(df):
+    """在 S4 连续回合规则基础上，当 ot_index 变化（常规→加时或加时换边重置经济）时额外切分序列。"""
+    d = df.sort_values(["map_uid", "ct_team", "real_round"]).copy()
+    new = (
+        (d.map_uid != d.map_uid.shift())
+        | (d.ct_team != d.ct_team.shift())
+        | (d.ot_index != d.ot_index.shift())
+        | (d.real_round != d.real_round.shift() + 1)
+    )
+    d["seq_id"] = new.cumsum() - 1
+    d["seq_pos"] = d.groupby("seq_id").cumcount()
+    g = d.groupby("seq_id")
+    d["S_lag1"] = g.S_10.shift(1)
+    d["S_lag2"] = g.S_10.shift(2)
+    d["Y_lag1"] = g.Y.shift(1)
+    d["seq_len"] = g.S_10.transform("size")
+    return d
+
+
 def holm(p):
     p = np.asarray(p, float); m = len(p); o = np.argsort(p)
     adj = np.empty(m); run = 0
@@ -349,11 +369,12 @@ def main(skip_sim=False):
            run_h2(df, scol="S_maj", label="S_maj", seed=SEED + 12),
            run_h2(reform(df[df.alive_10 == 5].copy()), label="alive_10==5", seed=SEED + 13),
            run_h2(reform(df[df.ot == 0].copy()), label="ot==0 (regulation)", seed=SEED + 14),
+           run_h2(split_ot_sequences(df), label="ot_reset_split", seed=SEED + 17),
            run_h2(df, strat="econ3", label="econ3 strata", seed=SEED + 15),
            run_h2(df[~df.restart].copy(), label="exclude restart maps", seed=SEED + 16),
            rq2c]
     rob = pd.DataFrame(rob)
-    rob.to_csv(OUT / "h2_robustness.csv", index=False)
+    rob.to_csv(OUT / "h2_robustness.csv", index=False, lineterminator="\n")
 
     # RQ2b：预注册 bootstrap 版只作描述（其 p 值已撤回）；推断用经校准的置换版
     tab, ls = lose_shift(df)
@@ -389,8 +410,9 @@ def main(skip_sim=False):
     ax.set_ylim(0, ax.get_ylim()[1] * 1.32)
     ax.set_xlabel("Pooled runs statistic Z  (Z < 0: fewer switches)")
     ax.set_ylabel("permutations")
-    ax.set_title(f"RQ2: p = {prim['p_perm_strat']:.3f} (raw), Holm-adjusted ≈ {min(1, 3 * prim['p_perm_strat']):.2f}",
-                 fontsize=15)
+    # Exact Holm p across H1-H3 is computed in make_summary.py (min(1, 3*p) holds here only because H2 is smallest)
+    ax.set_title(f"RQ2: raw p = {prim['p_perm_strat']:.3f} (exact Holm across H1–H3 in summary)",
+                 fontsize=14)
     ax.legend(fontsize=11, frameon=False, loc="upper right")
     fig.tight_layout(); save(fig, OUT / "fig_a_strat_null.png", pad_inches=0.14)
     # (b) 分层 vs 不分层

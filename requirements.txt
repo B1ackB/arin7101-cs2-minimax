@@ -6,7 +6,3 @@ statsmodels==0.15.0
 scikit-learn==1.7.2
 matplotlib==3.10.9
 pyarrow==25.0.1
-# 可选：冻结后补充分析 analysis/sup_bayes.py（贝叶斯，GitHub issue #2）
-jax==0.6.2
-jaxlib==0.6.2
-numpyro==0.19.0

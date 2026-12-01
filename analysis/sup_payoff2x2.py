@@ -489,8 +489,8 @@ def figure(mat_pl, mat_med, pl, ar, bellman_df):
         pl_errs.append([100 * (m_p - lo), 100 * (hi - m_p)])
 
         ga = ar[ar.S_10 == s]
-        lo_a, hi_a = rq1.wilson(int(ga.A_T_med.sum()), len(ga))
-        m_a = ga.A_T_med.mean()
+        lo_a, hi_a = rq1.wilson(int(ga.A_T_match.sum()), len(ga))
+        m_a = ga.A_T_match.mean()
         ar_vals.append(100 * m_a)
         ar_errs.append([100 * (m_a - lo_a), 100 * (hi_a - m_a)])
 
@@ -499,7 +499,7 @@ def figure(mat_pl, mat_med, pl, ar, bellman_df):
     b1 = ax.bar(x - w / 2, pl_vals, w, color=C["T"], alpha=0.85, yerr=pl_errs, capsize=4,
                 label="Planted B-site (collider-selected)")
     b2 = ax.bar(x + w / 2, ar_vals, w, color=C["B"], alpha=0.85, yerr=ar_errs, capsize=4,
-                label="All-round 15 s B-lean (unconditional)")
+                label="All-round 15 s B-lean (matched)")
     for rect, err_hi in zip(b1, pl_errs[1]):
         ax.text(rect.get_x() + rect.get_width() / 2, rect.get_height() + err_hi + 1.2,
                 f"{rect.get_height():.1f}%", ha="center", va="bottom", fontsize=11, fontweight="bold")
@@ -559,6 +559,8 @@ if __name__ == "__main__":
         d["wB_T15"] = load_t_intent_15s(d)
         ar = d[d.wB_T15.notna()].copy()
         ar["A_T_med"] = (ar.wB_T15 >= float(ar.wB_T15.median())).astype(int)
+        thr_match = float(ar.wB_T15.quantile(1.0 - float(pl.siteB.mean())))
+        ar["A_T_match"] = (ar.wB_T15 >= thr_match).astype(int)
         mat_pl = pd.read_csv(OUT / "matrix.csv")
         mat_all = pd.read_csv(OUT / "allround_matrix.csv")
         mat_med = mat_all[mat_all.split == "median"].copy()
