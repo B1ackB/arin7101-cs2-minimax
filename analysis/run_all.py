@@ -4,7 +4,8 @@ run_all.py — 一键复现全部结果（E6 可复现性）
     python3 analysis/run_all.py            # 主分析 + 汇总 + 网页（约 2–4 分钟）
     python3 analysis/run_all.py --full     # 另外重跑检验校准仿真（多进程并行；4 核约 20–30 分钟，单核约 1.5 小时）
     python3 analysis/run_all.py --check    # 跑完后与 results/summary/key_numbers_reference.json 比对
-    python3 analysis/run_all.py --supp     # 另外运行冻结后补充分析（S_km、贝叶斯、2×2；需要 jax + numpyro，约 3 分钟）
+    python3 analysis/run_all.py --update-ref  # 跑完后将 key_numbers.json 复制更新为 key_numbers_reference.json
+    python3 analysis/run_all.py --supp     # 另外运行冻结后补充分析（S_km、贝叶斯、2×2；需先 pip install -r requirements-supp.txt，约 3–5 分钟）
 
 步骤
   1  data.py                  样本流
@@ -113,11 +114,30 @@ def check():
     cur = json.load(open(ROOT / "results/summary/key_numbers.json", encoding="utf-8"))
     ref = json.load(open(ROOT / "results/summary/key_numbers_reference.json", encoding="utf-8"))
     bad = []
-    for sec in ["main", "H1", "H2", "H3", "holm_family"]:
+    for sec in ["main", "H1", "H2", "H3", "holm_family", "RQ0", "RQ2b", "RQ2e"]:
         for k, v in ref[sec].items():
-            mc = k in MC_P_KEYS or (sec == "holm_family")
+            if not isinstance(v, (int, float, bool, list, tuple)):
+                continue
+            mc = (k in MC_P_KEYS) or (sec in {"holm_family", "RQ2b"} and k != "B")
             if not _close(v, cur[sec].get(k), mc):
                 bad.append((sec, k, v, cur[sec].get(k)))
+
+    cur_rq3 = {r["comparison"]: r for r in cur.get("RQ3_comparisons", []) if r.get("cv") == "map_10fold"}
+    ref_rq3 = {r["comparison"]: r for r in ref.get("RQ3_comparisons", []) if r.get("cv") == "map_10fold"}
+    for comp in ["M1 vs M0", "M2 vs M1", "M3 vs M2"]:
+        rr, cc = ref_rq3.get(comp, {}), cur_rq3.get(comp, {})
+        for k in ["LLS", "LLS_lo95", "LLS_hi95", "p_one_sided_boot"]:
+            if not _close(rr.get(k), cc.get(k), mc=(k != "LLS")):
+                bad.append(("RQ3", f"{comp}:{k}", rr.get(k), cc.get(k)))
+
+    cur_e1 = {r["comparison"]: r for r in cur.get("E1_kappa", [])}
+    ref_e1 = {r["comparison"]: r for r in ref.get("E1_kappa", [])}
+    for comp in ["S_10 vs S_15", "S_10 vs S_20", "S_10 vs S_maj"]:
+        rr, cc = ref_e1.get(comp, {}), cur_e1.get(comp, {})
+        for k in ["agreement", "kappa"]:
+            if not _close(rr.get(k), cc.get(k), mc=False):
+                bad.append(("E1", f"{comp}:{k}", rr.get(k), cc.get(k)))
+
     print("\n复现检查：", "全部一致" if not bad else bad)
     return not bad
 
@@ -128,6 +148,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--update-ref", action="store_true", help="将 key_numbers.json 复制更新为 key_numbers_reference.json")
     ap.add_argument("--supp", action="store_true")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="--full 时并行的进程数")
     a = ap.parse_args()
@@ -143,6 +164,11 @@ def main():
             run(c)
     for c in (SUPP if a.supp else []) + FINAL:
         run(c)
+    if a.update_ref:
+        src = (ROOT / "results/summary/key_numbers.json").read_text(encoding="utf-8")
+        with open(ROOT / "results/summary/key_numbers_reference.json", "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(src)
+        print("    已更新 results/summary/key_numbers_reference.json")
     import shutil
     if shutil.which("node"):
         r = subprocess.run(["node", str(HERE / "build_report.js")], cwd=str(ROOT))

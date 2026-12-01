@@ -223,7 +223,7 @@ c.push(Hd("8  探索性发现", HeadingLevel.HEADING_1));
 c.push(Tbl(["分析", "结果", "解读"], [
   ["输后换站位（RQ2b，置换版）", `扣除零分布后 ${pp(K.RQ2b.delta_minus_perm_mean_pp)}，p = ${f(K.RQ2b.p_two_sided, 2)}`, "没有“输了就换”的证据"],
   ["复核 TAGNet 历史关联（RQ2e）", `不加控制 χ² = ${f(K.RQ2e.chi2, 1)}，V = ${f(K.RQ2e.V, 3)}；输后 B 侧重 ${f(100 * K.RQ2e.P_B_after_loss, 1)}% vs 赢后 ${f(100 * K.RQ2e.P_B_after_win, 1)}%。控制经济后 OR = ${f(K.RQ2e.OR_adj)} [${f(K.RQ2e.OR_ci[0])}, ${f(K.RQ2e.OR_ci[1])}]，p = ${f(K.RQ2e.p_adj)}`, "关联来自经济：输了之后没钱，站位随经济变化"],
-  ["T 方是否利用可预测性（RQ4）", "T 选 A 点与 CT 的预测 B 概率无关（p = 0.41）；与 CT 实际站位相关：B 侧重时 59.4% 下包 A，A 侧重时 54.4%（p < 0.001）", "T 更像开局后临场读站位，而非预判；只观察到下包回合（54.3%），存在选择偏差"],
+  ["T 方是否利用可预测性（RQ4）", "T 选 A 点与 CT 的预测 B 概率无关（p = 0.41）；仅在下包回合中与 CT 实际站位相关：B 侧重时 59.4% 下包 A，A 侧重时 54.4%（p < 0.001）", "全回合 15 秒 T 意向中该差异消失（43.5% vs 43.7%，p = 0.66），反映下包选择（碰撞）偏差或 15 秒后临场轮转，而非事前预测"],
   ["分年份（RQ1d）", "2024：−0.50pp；2025：+1.04pp；2026：−0.47pp，均不显著", "结论跨游戏版本稳定"]], [2, 3.6, 2.6]));
 c.push(gap());
 c.push(...Img("summary/fig_rq2e_confounding.png", 6.3, "图 9  TAGNet 报告的历史关联：不加控制时显著，控制装备后消失"));
@@ -311,27 +311,31 @@ c.push(Tbl(["位置", "内容"], [
   ["项目文档/", "研究设计文档 00–07 与冻结记录"]], [3.5, 4]));
 
 c.push(Hd("附录 C  幻灯片与视频素材对照", HeadingLevel.HEADING_1));
-c.push(P("建议 19 页、约 17–18 分钟、5 段讲解（每人一段，讲解时出镜）。“讲稿要点”可直接改写成台词。"));
+c.push(P("22 页主汇报幻灯片（外加 3 页 Q&A 备份页）、4 人分段讲解（每人约 4.2–4.5 分钟，合计约 17.3 分钟，讲解时出镜）。“讲稿要点”可直接改写成台词。"));
 c.push(Tbl(["页", "标题（结论句）", "素材", "讲稿要点", "时长"], [
-  ["1", "职业 CS2 防守方是否在最优随机化？", "封面", "题目、组员、课程", "0:20"],
-  ["2", "CT 站 A 还是站 B，就像点球扑左还是扑右", "图 2；网页回合查看器录屏", "用一个真实回合引入：B 区放几个人，猜错就以少打多", "0:50"],
-  ["3", "博弈论给出两个可检验的预测", "第 2 节", "等收益、序列独立；网球、点球、NFL 的已有结论", "1:20"],
-  ["4", "我们问三个问题", "1.2 表", "RQ1–RQ3 一句话各一个", "0:40"],
-  ["5", `${M.rounds.toLocaleString()} 个回合、${M.maps} 张 S 级地图`, "3.1 表、图 1", "数据来源、样本规则、沿用与原创", "1:00"],
-  ["6", "公开数据的下包点是错的，我们修好了", "3.3 节", "8,540 vs 7 的对比；为什么不影响主分析", "0:50"],
-  ["7", "站位标签可靠：两条管线 99% 一致", "图 2、第 4 节表", "定义、为什么选 10 秒、κ、跨管线比对", "1:10"],
-  ["8", "同一对局内比较，才能排除强队偏好", "5.2 节", "对局固定效应、双向聚类、±5pp 等价检验", "1:20"],
-  ["9", "控制经济，才不会冤枉选手", "5.3 节", "经济周期为什么会造成假的序列相关；分层置换", "1:00"],
-  ["10", "可预测 ≠ 可利用", "5.4 表", "M0–M3 的逻辑；只有超出 M2 才算可利用", "1:00"],
-  ["11", "每个检验都先在模拟数据上验证", "第 6 节表、图 3", "误报率 5%；去掉 FE/分层就失败；RQ2b 失败与修正；模拟器 bug 的教训", "1:20"],
-  ["12", "各队伍风格差异显著", "图 5；网页森林图", "magic 19% 到 spirit 57%", "0:40"],
-  ["13", `两种站位胜率差只有 ${pp(H1.beta_pp)}`, "图 6、7.3 表", "区间完全落在 ±5pp 内；15 种设定都一样", "1:20"],
-  ["14", "控制经济后，站位基本独立", "图 7、7.4 表", "Z = −2.03 但 Holm 后不显著；信号脆弱", "1:10"],
-  ["15", "历史几乎不提供额外预测", "图 8、7.5 表", "队伍习惯有用，历史没用；上限 0.1%", "1:10"],
-  ["16", "TAGNet 的历史关联来自经济", "图 9、图 10", "χ² 很大但控制经济后消失；T 方临场读站位", "0:50"],
-  ["17", "结论：与 minimax 一致", "图 4", "逐一回答三个问题；有风格但不可利用", "1:00"],
-  ["18", "五张主流地图、贝叶斯与 Bellman MDP，结论仍然成立", "图 11、图 12、图 13", "5/5 图等收益成立（71,169 回合）；chokepoint 图可预测但不可利用；后验 P(|Δ|<5pp) > 0.999；Bellman 动态收益等价", "0:50"],
-  ["19", "局限与未来工作", "第 10–11 节", "收益近似、观察性、事后定义的跨图标签；完整 2×2 博弈", "0:30"]], [0.4, 2.6, 1.8, 3.4, 0.6]));
+  ["1", "Do Professional CS2 Defenders Play Minimax?", "封面 + Dust2 雷达", "题目、组员（team.json）、课程与问题引入（MA Hengchao）", "0:46"],
+  ["2", "Every round, CTs must guess: stack A or stack B?", "图 2（放大左图）", "点球类比 → 10 秒 CT 站 A 还是站 B（MA Hengchao）", "0:48"],
+  ["3", "Minimax predicts equal payoffs and independence", "2×2 收益矩阵 + 第 2 节", "2×2 阶段博弈无差异条件、体育文献；p_c 反映点位实力非违背、经济控制（MA Hengchao）", "0:58"],
+  ["4", "Three research questions, pre-registered before outcomes", "1.2 表", "RQ1–RQ3 与 RQ0/RQ4；SHA-256 冻结预注册（MA Hengchao）", "0:48"],
+  ["5", `${M.rounds.toLocaleString()} rounds across ${M.maps} maps and ${M.events} S-tier events`, "3.1–3.4、图 1", "数据来源、每步剔除计数（−1/−6/−19/−1,524）、沿用与原创划分（MA Hengchao）", "0:51"],
+  ["6", "Two data bugs fixed and label verified before testing", "3.3 节", "bomb_site 异常（8,540/8,547）用 round_bomb 修复；72→69 队名合并；99.0% 一致率（RUI Haojun）", "1:02"],
+  ["7", "Setup label: ≥ 2 CTs in the B zone at 10 s", "图 2、第 4 节表", "10 秒定义与 10/15/20 s κ；盲评 60 图进展/人工 κ 状态（RUI Haojun）", "1:05"],
+  ["8", "Each question gets a test built for CS2", "第 5 节", "RQ1 FE-LPM + 双向聚类 + TOST；RQ2 经济分层置换；RQ3 分组 CV（M0–M3）（RUI Haojun）", "1:06"],
+  ["9", "Every reported test keeps ~5% false positives in simulation", "第 6 节表、图 3", "真实结构仿真第一类错误；反面失效对照；RQ2b 更换；80% 功效 2.5 pp（RUI Haojun）", "1:06"],
+  ["10", "Teams have distinct styles, which minimax allows", "图 5；网页森林图", "41 支 ≥50 回合队伍 B 侧重 19–57%（σ=0.28），minimax 允许风格差异（HUANG Junzhe）", "0:41"],
+  ["11", `RQ1: Both setups win equally often (gap ${pp(H1.beta_pp)})`, "图 6、7.3 表", "95% CI [−1.18, +1.43] pp，TOST p=1.0×10⁻¹⁰；SESOI ±5 pp≈0.6 回合（HUANG Junzhe）", "0:48"],
+  ["12", `RQ1 holds across all ${K.RQ1_robustness.length - 1} robustness checks`, "图 7.3 稳健性森林图", "全部 16 项稳健性（含 3 项推断设定）与留一队伍均落在 ±5 pp 内（HUANG Junzhe）", "0:35"],
+  ["13", "RQ2: Conditional on economy, setups are nearly independent", "图 7、7.4 表", "−0.72 pp、Holm p=0.12（OT 切分与中心化 p 一致），15 s/多数投票/全起消失（HUANG Junzhe）", "0:42"],
+  ["14", `RQ3: Recent history adds ≤ ${f(H3.ci_pct[1], 2)}% predictive skill`, "图 8、7.5 表", "队伍与状态基线有效（~1.7%），近期历史仅增 0.031%（p_H=0.43）（HUANG Junzhe）", "0:30"],
+  ["15", "TAGNet's 'history effect' disappears after economy controls", "图 9", "原始 χ²=53.6，控制装备后 OR=1.03 (p=0.57) 消失（非因果）（HUANG Junzhe）", "0:31"],
+  ["16", "Terrorists do not exploit predictable CT setups", "图 10", "M3 斜率 p=0.41；下包 54.4%→59.4% 在全回合 15 s T 意向（43.5% vs 43.7%, p=0.66）消失（HUANG Junzhe）", "0:38"],
+  ["17", "Latent GMM/HMM and Bayesian posteriors confirm equivalence", "Stat-ML 汇总图 1", "2D GMM/4 时点 HMM 保持等价且 RQ2 消失；Bayes NUTS P(|Δ|<2pp)=98.8%、ADVI 低估 26%（WU Zhentao）", "0:47"],
+  ["18", "All-round 15 s 2×2 game and Bellman MDP rule out dynamic gaps", "Stat-ML 汇总图 2", "全回合 15 s 消除碰撞偏倚（43.5% vs 43.7%, p=0.66）；Bellman U_t −0.29 pp, TOST（WU Zhentao）", "0:44"],
+  ["19", "Across 5 horizontal maps (71,169 rounds), payoffs stay equal", "图 11", "5/5 图通过 TOST；明确说明 Mirage CI [+0.13, +3.52] 经 Holm 校正不显著且在 ±5 pp 内（WU Zhentao）", "0:48"],
+  ["20", "No detectable departure from tested minimax predictions", "图 4（深色结论页）", "RQ1–RQ3 汇总；M3−M2 对博弈 AI 可利用性上界与 Bellman MDP 含义；TAGNet 控制（WU Zhentao）", "1:04"],
+  ["21", "Limitations and future work", "第 10–11 节", "10 s 实现部署、S_10 事后保留、冻结后探索边界、人工 κ 进度（WU Zhentao）", "0:47"],
+  ["22", "References", "参考文献", "博弈论、CS2/TAGNet 与核心统计学方法文献（Cameron/Schuirmann/Holm/Wald/MH）（WU Zhentao）", "0:10"],
+  ["23–25", "Backup A–C: GMM/HMM · Bayes NUTS/Markov · 2×2 & Bellman", "补充诊断图", "Q&A 备份页（不计入 17.3 分钟主讲）", "0:00"]], [0.5, 2.7, 1.7, 3.3, 0.6]));
 c.push(gap());
 c.push(P("**可能被问到的问题：**为什么 10 秒的站位能代表选择？（跨管线 99%、κ、承认是实际部署）· 样本这么大，显著就有意义吗？（等价带与效应量）· 为什么不用回合级置换？（破坏比赛与时间结构，校准显示会误报）· 为什么 M2 是正确基线？（均衡中知道混合比例无法获利）· 和 TAGNet 有什么不同？（假设检验 vs 模式发现；独立结果变量；经济控制）"));
 

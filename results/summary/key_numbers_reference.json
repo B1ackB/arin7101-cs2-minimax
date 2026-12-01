@@ -247,6 +247,14 @@
       "effect_pp_hi": -0.0247
     },
     {
+      "label": "ot_reset_split",
+      "Z": -2.0355,
+      "p_perm_strat": 0.0375,
+      "effect_pp": -0.7151,
+      "effect_pp_lo": -1.41,
+      "effect_pp_hi": 0.0061
+    },
+    {
       "label": "econ3 strata",
       "Z": -2.0335,
       "p_perm_strat": 0.039,

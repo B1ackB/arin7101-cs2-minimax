@@ -9,12 +9,14 @@ make_summary.py — 汇总关键数字 + 生成报告/网页用的补充图
   results/summary/web_data.json            网页用数据（队伍比例、回合查看器样本、表格）
 """
 import json
+import re
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pyarrow.dataset as ds
+from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from data import load_main, sample_flow, CLEAN, ROOT, SEED  # noqa: E402
@@ -119,12 +121,14 @@ def key_numbers(d):
 def fig_sample_flow(k):
     fl = k["sample_flow"]
     labels = ["All Dust2 rounds", "Valid score", "Positions at 10 s", "≥ 4 CTs alive", "Drop pistol rounds\n(main sample)"]
-    vals = list(fl.values())
+    vals = [fl["S1_all"], fl["S1b_legal"], fl["S1c_pos10"], fl["S2_alive_ge4"], fl["S3_non_pistol"]]
+    drops = [None] + [vals[i - 1] - vals[i] for i in range(1, len(vals))]
     fig, ax = plt.subplots(figsize=(13.33, 4.5))
     ax.barh(labels[::-1], vals[::-1], color=[PC["B"]] + [PC["light"]] * 4)
-    for i, v in enumerate(vals[::-1]):
-        ax.text(v + 150, i, f"{v:,}", va="center", fontsize=14)
-    ax.set_xlim(0, max(vals) * 1.15)
+    for i, (v, dr) in enumerate(zip(vals[::-1], drops[::-1])):
+        lbl = f"{v:,}" if dr is None else f"{v:,}  (−{dr:,})"
+        ax.text(v + 150, i, lbl, va="center", fontsize=14)
+    ax.set_xlim(0, max(vals) * 1.22)
     ax.set_xlabel("Rounds")
     ax.set_title(f"Sample: {k['main']['maps']} maps · {k['main']['teams']} teams · {k['main']['seq']:,} sequences · "
                  f"{k['main']['transitions']:,} transitions", fontsize=16)
@@ -319,7 +323,7 @@ def fig_rq2e(k, d):
     ax.set_ylim(-0.6, 2.6); ax.set_xlim(0.85, 1.80)
     ax.set_xlabel("Odds ratio of B-heavy,\nafter win vs. after loss (95% CI)", fontsize=14.5)
     ax.set_title("(b) Controlling for the economy removes it", fontsize=15)
-    fig.suptitle("The 'history effect' reported by TAGNet is economy confounding", fontsize=17.5,
+    fig.suptitle("The 'history effect' in TAGNet disappears after economy controls", fontsize=17.5,
                  fontweight="bold", x=0.01, ha="left", y=0.98)
     fig.subplots_adjust(left=0.08, right=0.98, top=0.80, bottom=0.14, wspace=0.40)
     save(fig, OUT / "fig_rq2e_confounding.png", pad_inches=0.18)
@@ -450,8 +454,36 @@ def _draw_arrow(ax, x0, y0, x1, y1, color="#16202B", lw=1.8, ls="-", rad=0.0):
     ax.add_patch(arr)
 
 
+def _parse_rq4_summary(txt):
+    m_pred = re.search(r"pB\(M3 OOF\): pB: b=[-\d.]+ \(SE [\d.]+, p=([\d.]+)\)", txt)
+    m_act = re.search(r"RQ4 A-share \| S_10=0:\s*([\d.]+),\s*\| S_10=1:\s*([\d.]+)", txt)
+    if not m_pred or not m_act:
+        raise RuntimeError("Failed to parse RQ4 summary numbers from results/rq3/rq3b_rq4_results.txt")
+    return {
+        "p_pred": float(m_pred.group(1)),
+        "share_A_given_S0": float(m_act.group(1)),
+        "share_A_given_S1": float(m_act.group(2)),
+    }
+
+
+def _require_row(rows, pred, name):
+    hit = next((r for r in rows if pred(r)), None)
+    if hit is None:
+        raise RuntimeError(f"Missing required result row: {name}")
+    return hit
+
+
 def fig_triangulation(k, supp):
     """Flagship 16:9 synthesis: (a) Causal DAG & Round Information Timeline; (b) Multi-Method & 5-Map Equivalence."""
+    e = k["RQ2e"]
+    h1 = k["H1"]
+    h3 = k["H3"]
+    rq4_s = _parse_rq4_summary(k["RQ4_text"])
+    p_pred = rq4_s["p_pred"]
+    pm = supp["payoff2x2"]["summary"]["allround_t15"]["plant_share_matched_split"]
+    b_lean_a = 100.0 * float(pm["obs_t_B_lean_given_A"])
+    b_lean_b = 100.0 * float(pm["obs_t_B_lean_given_B"])
+
     fig = plt.figure(figsize=(14.8, 6.4))
     axL = fig.add_axes([0.02, 0.09, 0.41, 0.77])
     axR = fig.add_axes([0.62, 0.11, 0.365, 0.75])
@@ -479,7 +511,8 @@ def fig_triangulation(k, supp):
     _draw_node(axL, 8.50, 8.45, 2.05, 0.85, "CT Setup\n$S_t$", fc="#FFFFFF", ec=PC["ink"], fs=9.2)
     _draw_arrow(axL, 2.62, 8.45, 3.82, 8.45, color=PC["B"], lw=2.0)
     _draw_arrow(axL, 6.18, 8.45, 7.38, 8.45, color=PC["B"], lw=2.0)
-    axL.text(5.0, 7.26, "Unadjusted: χ² = 53.6, p < $10^{-12}$  →  $E_t$ controlled: OR = 1.03, p = 0.57 (vanishes)",
+    axL.text(5.0, 7.26,
+             f"Unadjusted: χ² = {e['chi2']:.1f}, p < $10^{{-12}}$  →  $E_t$ controlled: OR = {e['OR_adj']:.2f}, p = {e['p_adj']:.2f} (vanishes)",
              ha="center", va="center", fontsize=8.4, color=PC["ok"], fontweight="bold",
              bbox=dict(boxstyle="round,pad=0.22", fc="#E8F5EC", ec="#B8DFC5", lw=0.8), zorder=4)
 
@@ -487,8 +520,8 @@ def fig_triangulation(k, supp):
     _draw_node(axL, 1.65, 5.25, 2.25, 0.85, "Recent History\n$H_{t-1}$", fc="#FFFFFF", ec=PC["T"], fs=9.2)
     _draw_node(axL, 8.35, 5.25, 2.15, 0.85, "CT Setup\n$S_t$", fc="#FFFFFF", ec=PC["ink"], fs=9.2)
     _draw_arrow(axL, 2.88, 5.25, 7.18, 5.25, color=PC["T"], lw=2.0, ls="--")
-    axL.text(5.03, 5.62, "Dust2: LLS = +0.03%, p_Holm = 0.43", ha="center", va="center", fontsize=8.4,
-             color="#8A5A00", fontweight="bold")
+    axL.text(5.03, 5.62, f"Dust2: LLS = {h3['LLS_pct']:+.2f}%, p_Holm = {h3['p_holm']:.2f}", ha="center", va="center",
+             fontsize=8.4, color="#8A5A00", fontweight="bold")
     axL.text(5.0, 4.30, "Chokepoint maps (Inferno / Ancient / Anubis): mild persistence, 0 win-rate exploitability",
              ha="center", va="center", fontsize=8.1, color=PC["mute"],
              bbox=dict(boxstyle="round,pad=0.20", fc="#FFFFFF", ec="#E2E8F0", lw=0.8), zorder=4)
@@ -500,46 +533,43 @@ def fig_triangulation(k, supp):
     _draw_node(axL, 8.40, 1.98, 2.10, 0.90, "T Plant Site\n(A vs. B)", fc="#FFF7E6", ec=PC["T"], fs=9.2)
 
     _draw_arrow(axL, 3.08, 2.62, 7.25, 2.18, color=PC["A"], lw=1.9, ls="--")
-    axL.text(5.25, 2.82, "×  p = 0.41 (no pre-round guessing)", ha="center", va="center",
+    axL.text(5.25, 2.82, f"×  p = {p_pred:.2f} (no pre-round guessing)", ha="center", va="center",
              fontsize=8.3, color=PC["A"], fontweight="bold")
     _draw_arrow(axL, 3.08, 1.32, 4.00, 1.32, color=PC["ok"], lw=2.0)
     _draw_arrow(axL, 6.30, 1.32, 7.25, 1.78, color=PC["ok"], lw=2.0)
-    axL.text(5.15, 0.56, "In-round scouting: 54.4% → 59.4% A (p < $10^{-4}$)", ha="center", va="center",
-             fontsize=8.4, color=PC["ok"], fontweight="bold")
+    axL.text(5.15, 0.56, f"No pre-round exploit (p = {p_pred:.2f}); 15s B-lean {b_lean_a:.1f}% vs {b_lean_b:.1f}%",
+             ha="center", va="center", fontsize=8.4, color=PC["ok"], fontweight="bold")
 
     # ---- Right panel (b): Multi-Method & 5-Map Equal-Payoff Triangulation ----
     rows = []
-    h1 = k["H1"]
-    rows.append(("Primary FE-LPM (Dust2, n=14,834)", h1["beta_pp"], h1["ci95"][0], h1["ci95"][1], PC["ink"], True))
+    rows.append((f"Primary FE-LPM (Dust2, n={h1['n']:,})", h1["beta_pp"], h1["ci95"][0], h1["ci95"][1], PC["ink"], True))
 
-    bayes_rows = supp.get("bayes", {}).get("rq1", [])
-    bn = next((r for r in bayes_rows if r.get("prior") == "weak" and r.get("method") == "NUTS"), None)
-    if bn:
-        rows.append(("Bayesian Hierarchical NUTS (ROPE >99.9%)", float(bn["delta_mean_pp"]), float(bn["cri95_lo_pp"]), float(bn["cri95_hi_pp"]), PC["B"], False))
+    bayes_rows = supp["bayes"]["rq1"]
+    bn = _require_row(bayes_rows, lambda r: r.get("prior") == "weak" and r.get("method") == "NUTS", "Bayes NUTS weak")
+    rope5 = float(bn["P_abs_lt_5pp"])
+    rope_str = ">99.9%" if rope5 >= 0.999 else f"{100 * rope5:.1f}%"
+    rows.append((f"Bayesian Hierarchical NUTS (ROPE {rope_str})", float(bn["delta_mean_pp"]), float(bn["cri95_lo_pp"]), float(bn["cri95_hi_pp"]), PC["B"], False))
 
-    skm_rows = supp.get("skm", {}).get("rq1", [])
-    agr_rows = supp.get("skm", {}).get("agreement", [])
-    kap_sp = next((float(r["kappa"]) for r in agr_rows if r.get("label") == "S_spatial" and r.get("vs") == "S_10"), 0.612)
-    sp = next((r for r in skm_rows if r.get("S") == "S_spatial"), None)
-    if sp:
-        rows.append((f"Spatial Continuous GMM (κ={kap_sp:.2f})", float(sp["beta_pp"]), float(sp["ci95_lo"]), float(sp["ci95_hi"]), PC["B"], False))
-    hm = next((r for r in skm_rows if r.get("S") == "S_hmm"), None)
-    if hm:
-        rows.append(("4-Snapshot Trajectory HMM (5–20s)", float(hm["beta_pp"]), float(hm["ci95_lo"]), float(hm["ci95_hi"]), PC["B"], False))
+    skm_rows = supp["skm"]["rq1"]
+    agr_rows = supp["skm"]["agreement"]
+    kap_row = _require_row(agr_rows, lambda r: r.get("label") == "S_spatial" and r.get("vs") == "S_10", "S_spatial kappa")
+    kap_sp = float(kap_row["kappa"])
+    sp = _require_row(skm_rows, lambda r: r.get("S") == "S_spatial", "skm S_spatial")
+    rows.append((f"Spatial Continuous GMM (κ={kap_sp:.2f})", float(sp["beta_pp"]), float(sp["ci95_lo"]), float(sp["ci95_hi"]), PC["B"], False))
+    hm = _require_row(skm_rows, lambda r: r.get("S") == "S_hmm", "skm S_hmm")
+    rows.append(("4-Snapshot Trajectory HMM (5–20s)", float(hm["beta_pp"]), float(hm["ci95_lo"]), float(hm["ci95_hi"]), PC["B"], False))
 
-    bell_rows = supp.get("bellman", {}).get("rq1", [])
-    bg = next((r for r in bell_rows if r.get("metric") == "U_fh_g0.9"), None)
-    if bg:
-        rows.append(("Dynamic MR12 Bellman MDP (γ=0.9)", float(bg["beta_pp"]), float(bg["ci95_lo"]), float(bg["ci95_hi"]), PC["B"], False))
+    bell_rows = supp["bellman"]["rq1"]
+    bg = _require_row(bell_rows, lambda r: r.get("metric") == "U_fh_g0.9", "Bellman U_fh_g0.9")
+    rows.append(("Dynamic MR12 Bellman MDP (γ=0.9)", float(bg["beta_pp"]), float(bg["ci95_lo"]), float(bg["ci95_hi"]), PC["B"], False))
 
     n_methods = len(rows)
-    mm_rows = supp.get("multimap", [])
+    mm_rows = supp["multimap"]
     for m_name in ["Mirage", "Inferno", "Ancient", "Anubis"]:
-        mr = next((r for r in mm_rows if r.get("map") == m_name), None)
-        if mr:
-            rows.append((f"{m_name} (n={int(mr['rounds']):,})", float(mr["H1_beta_pp"]), float(mr["H1_ci_lo"]), float(mr["H1_ci_hi"]), PC["ok"], False))
+        mr = _require_row(mm_rows, lambda r, mn=m_name: r.get("map") == mn, f"multimap {m_name}")
+        rows.append((f"{m_name} (n={int(mr['rounds']):,})", float(mr["H1_beta_pp"]), float(mr["H1_ci_lo"]), float(mr["H1_ci_hi"]), PC["ok"], False))
 
-    total_rounds = sum(int(r["rounds"]) for r in mm_rows) if mm_rows else k["main"]["rounds"]
+    total_rounds = sum(int(r["rounds"]) for r in mm_rows)
     y_pos = []
     for idx in range(len(rows)):
         y_pos.append(len(rows) - idx + (0.75 if idx < n_methods else 0.0))
@@ -580,6 +610,214 @@ def fig_triangulation(k, supp):
     save(fig, OUT / "fig_triangulation.png", pad_inches=0.16)
 
 
+def fig_statml_latent_bayes(k, supp):
+    """High-legibility 16:9 Stat-ML slide figure 1: (a) Latent GMM/HMM RQ1 & RQ2; (b) Bayes NUTS vs Laplace vs ADVI."""
+    skm1 = supp["skm"]["rq1"]
+    skm2 = supp["skm"]["rq2"]
+    bayes_rows = supp["bayes"]["rq1"]
+    delta_path = RES / "supplementary/bayes/rq1_delta_weak.npy"
+    if not delta_path.exists():
+        raise RuntimeError(f"Missing {delta_path}")
+    delta_nuts = 100.0 * np.load(delta_path)
+
+    keys = [("S_10", "Primary S_10", PC["ink"]),
+            ("S_spatial", "2D Spatial GMM", PC["B"]),
+            ("S_hmm", "4-Step HMM (5–20 s)", PC["ok"])]
+    r1_map = {r["S"]: r for r in skm1}
+    r2_map = {r["label"]: r for r in skm2}
+    for key, _, _ in keys:
+        if key not in r1_map or key not in r2_map:
+            raise RuntimeError(f"Missing SKM row for {key}")
+
+    nuts = _require_row(bayes_rows, lambda r: r.get("prior") == "weak" and r.get("method") == "NUTS", "NUTS weak")
+    lap = _require_row(bayes_rows, lambda r: r.get("prior") == "weak" and "Laplace" in str(r.get("method")), "Laplace weak")
+    vi = _require_row(bayes_rows, lambda r: r.get("prior") == "weak" and "VI" in str(r.get("method")), "VI weak")
+
+    fig = plt.figure(figsize=(13.33, 5.0))
+    outer = fig.add_gridspec(1, 2, width_ratios=[1.05, 1.0], wspace=0.30, left=0.145, right=0.98, top=0.87, bottom=0.13)
+    left_gs = outer[0].subgridspec(2, 1, hspace=0.62)
+
+    # Panel (a) Top: RQ1 win-rate gap inside ±5 pp band
+    ax1 = fig.add_subplot(left_gs[0])
+    y = np.arange(len(keys))[::-1]
+    ax1.axvspan(-5, 5, color=PC["band"], alpha=0.85, zorder=0)
+    ax1.axvline(-5, color=PC["ok"], lw=1.1, ls="--", alpha=0.75)
+    ax1.axvline(5, color=PC["ok"], lw=1.1, ls="--", alpha=0.75)
+    ax1.axvline(0, color=PC["ink"], lw=1.0, ls=":")
+    for yi, (key, _, col) in zip(y, keys):
+        r = r1_map[key]
+        est, lo, hi = float(r["beta_pp"]), float(r["ci95_lo"]), float(r["ci95_hi"])
+        ax1.errorbar([est], [yi], xerr=[[est - lo], [hi - est]], fmt="o", color=col,
+                     ms=9, lw=2.4, capsize=5, zorder=3)
+    ax1.set_yticks(y, [lbl for _, lbl, _ in keys], fontsize=13)
+    ax1.set_xlim(-5.8, 5.8)
+    ax1.set_xticks([-5, -2.5, 0, 2.5, 5])
+    ax1.tick_params(axis="x", labelsize=13)
+    ax1.set_ylim(-0.6, len(keys) - 0.3)
+    ax1.set_xlabel("RQ1 win-rate gap Δ (pp, ±5 pp TOST band)", fontsize=13)
+    ax1.set_title("(a) Unsupervised Latent Setup (GMM & 4-Step HMM)", fontsize=14, fontweight="bold", loc="left", pad=10)
+
+    # Panel (a) Bottom: RQ2 excess switch rate
+    ax2 = fig.add_subplot(left_gs[1])
+    ax2.axvline(0, color=PC["ink"], lw=1.0, ls=":")
+    for yi, (key, _, _) in zip(y, keys):
+        r = r2_map[key]
+        est, lo, hi = float(r["effect_pp"]), float(r["effect_pp_lo"]), float(r["effect_pp_hi"])
+        pv = float(r["p_perm_strat"])
+        col = PC["A"] if pv < 0.05 else PC["ok"]
+        ax2.errorbar([est], [yi], xerr=[[est - lo], [hi - est]], fmt="o", color=col,
+                     ms=9, lw=2.4, capsize=5, zorder=3)
+        ax2.text(hi + 0.12, yi, f"p = {pv:.3f}", va="center", ha="left", fontsize=13,
+                 fontweight="bold" if pv >= 0.05 else "normal", color=col, zorder=4,
+                 bbox=dict(boxstyle="round,pad=0.14", fc="white", ec="none", alpha=0.92))
+    ax2.set_yticks(y, [lbl for _, lbl, _ in keys], fontsize=13)
+    ax2.set_xlim(-1.85, 2.15)
+    ax2.set_xticks([-1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
+    ax2.tick_params(axis="x", labelsize=13)
+    ax2.set_ylim(-0.6, len(keys) - 0.3)
+    ax2.set_xlabel("RQ2 excess switch rate (pp, stratified perm.)", fontsize=13)
+
+    # Panel (b): Hierarchical Bayes posterior density
+    axB = fig.add_subplot(outer[1])
+    xs = np.linspace(-5.3, 5.3, 450)
+    kde = stats.gaussian_kde(delta_nuts)
+    y_nuts = kde(xs)
+    y_lap = stats.norm.pdf(xs, float(lap["delta_mean_pp"]), float(lap["delta_sd_pp"]))
+    y_vi = stats.norm.pdf(xs, float(vi["delta_mean_pp"]), float(vi["delta_sd_pp"]))
+
+    axB.axvspan(-5, 5, color=PC["band"], alpha=0.40, zorder=0, label="±5 pp ROPE")
+    axB.axvspan(-2, 2, color="#B7E4C7", alpha=0.55, zorder=0.5, label="±2 pp tight ROPE")
+    axB.axvline(-2, color=PC["ok"], lw=1.0, ls="--", alpha=0.75)
+    axB.axvline(2, color=PC["ok"], lw=1.0, ls="--", alpha=0.75)
+    axB.axvline(0, color=PC["ink"], lw=0.9, ls=":")
+
+    nuts_sd = float(nuts["delta_sd_pp"])
+    lap_sd = float(lap["delta_sd_pp"])
+    vi_sd = float(vi["delta_sd_pp"])
+    sd_drop_pct = 100.0 * (1.0 - vi_sd / nuts_sd)
+
+    axB.fill_between(xs, y_nuts, color=PC["B"], alpha=0.14, zorder=2)
+    axB.plot(xs, y_nuts, color=PC["B"], lw=2.6, zorder=3, label=f"NUTS (SD = {nuts_sd:.2f} pp)")
+    axB.plot(xs, y_lap, color=PC["A"], lw=2.2, ls="--", zorder=3.5, label=f"Laplace (SD = {lap_sd:.2f} pp)")
+    axB.plot(xs, y_vi, color=PC["T"], lw=2.4, ls="-.", zorder=4, label=f"ADVI (SD = {vi_sd:.2f} pp)")
+
+    ymax = max(y_nuts.max(), y_lap.max(), y_vi.max())
+    axB.set_ylim(0, ymax * 1.72)
+    axB.set_xlim(-5.4, 5.4)
+    axB.set_xticks([-5, -2, 0, 2, 5])
+    axB.tick_params(axis="both", labelsize=13)
+    axB.set_xlabel("CT win-rate gap Δ, B-heavy − A-heavy (pp)", fontsize=13)
+    axB.set_ylabel("Posterior density", fontsize=13)
+    axB.set_title("(b) Hierarchical Bayes: NUTS vs Laplace vs ADVI", fontsize=14, fontweight="bold", loc="left", pad=10)
+    axB.legend(loc="upper left", fontsize=13, frameon=True, framealpha=0.94, edgecolor="#CBD5E1",
+               handlelength=1.5, labelspacing=0.30, borderpad=0.35)
+
+    p_lt2 = 100.0 * float(nuts["P_abs_lt_2pp"])
+    axB.text(5.15, ymax * 1.44, f"P(|Δ| < 2 pp) = {p_lt2:.1f}%", fontsize=13, fontweight="bold",
+             color="#1B5E37", ha="right", va="center",
+             bbox=dict(boxstyle="round,pad=0.28", fc="#E8F5EC", ec="#86C59B", lw=1.0))
+    axB.text(5.15, ymax * 1.08, f"ADVI SD = {vi_sd:.2f} pp\n(−{sd_drop_pct:.0f}% vs NUTS {nuts_sd:.2f} pp)",
+             fontsize=13, color="#7A5408", ha="right", va="center",
+             bbox=dict(boxstyle="round,pad=0.28", fc="#FFF7E3", ec="#E6C27A", lw=1.0))
+
+    save(fig, OUT / "fig_statml_latent_bayes.png", pad_inches=0.14)
+
+
+def fig_statml_game_mdp(supp):
+    """High-legibility 16:9 Stat-ML slide figure 2: (a) Planted Collider vs 15s T-Intent; (b) Bellman Dynamic MDP."""
+    mat_pl = pd.read_csv(RES / "supplementary/payoff2x2/matrix.csv")
+    mat_all = pd.read_csv(RES / "supplementary/payoff2x2/allround_matrix.csv")
+    mat_match = mat_all[mat_all.split == "plant_share_matched"].copy()
+    wh = pd.read_csv(RES / "supplementary/payoff2x2/within_half_tests.csv")
+    bell_df = pd.read_csv(RES / "supplementary/payoff2x2/bellman_rq1.csv")
+    p2_sum = supp["payoff2x2"]["summary"]
+    n_ar = int(p2_sum["allround_t15"]["n_allround"])
+    int_row = wh[wh.spec.str.contains(r"e-plant_share_matched", regex=True)]
+    if int_row.empty:
+        raise RuntimeError("Missing e-plant_share_matched row in within_half_tests.csv")
+    p_int = float(int_row.iloc[0]["p"])
+
+    # Compute T B-direction rates + 95% Wilson CIs for CT A-heavy and CT B-heavy
+    pl_vals, pl_errs, ar_vals, ar_errs = [], [], [], []
+    for s_pl, s_ar in [("A 侧重", "A-heavy"), ("B 侧重", "B-heavy")]:
+        gp = mat_pl[mat_pl.S == s_pl].set_index("plant_site")
+        k_p, n_p = int(gp.loc["B", "n"]), int(gp["n"].sum())
+        lo_p, hi_p = wilson_ci(k_p, n_p)
+        m_p = k_p / n_p
+        pl_vals.append(100.0 * m_p)
+        pl_errs.append([100.0 * (m_p - lo_p), 100.0 * (hi_p - m_p)])
+
+        ga = mat_match[mat_match.S == s_ar].set_index("t_strategy")
+        k_a, n_a = int(ga.loc["B-lean (15s)", "n"]), int(ga["n"].sum())
+        lo_a, hi_a = wilson_ci(k_a, n_a)
+        m_a = k_a / n_a
+        ar_vals.append(100.0 * m_a)
+        ar_errs.append([100.0 * (m_a - lo_a), 100.0 * (hi_a - m_a)])
+
+    pl_errs = np.array(pl_errs).T
+    ar_errs = np.array(ar_errs).T
+
+    fig, axes = plt.subplots(1, 2, figsize=(13.33, 5.0), gridspec_kw={"width_ratios": [1.0, 1.05], "wspace": 0.32})
+    fig.subplots_adjust(left=0.07, right=0.98, top=0.86, bottom=0.15, wspace=0.32)
+
+    # Panel (a)
+    ax = axes[0]
+    x = np.arange(2)
+    w = 0.34
+    b1 = ax.bar(x - w / 2, pl_vals, w, color=PC["T"], alpha=0.88, yerr=pl_errs, capsize=5,
+                label=f"Planted only (collider: {pl_vals[0]:.1f}% vs {pl_vals[1]:.1f}%)")
+    b2 = ax.bar(x + w / 2, ar_vals, w, color=PC["B"], alpha=0.88, yerr=ar_errs, capsize=5,
+                label=f"All rounds 15 s (matched: {ar_vals[0]:.1f}% vs {ar_vals[1]:.1f}%, p = {p_int:.2f})")
+    for rect, err_hi in zip(b1, pl_errs[1]):
+        ax.text(rect.get_x() + rect.get_width() / 2, rect.get_height() + err_hi + 1.4,
+                f"{rect.get_height():.1f}%", ha="center", va="bottom", fontsize=13, fontweight="bold")
+    for rect, err_hi in zip(b2, ar_errs[1]):
+        ax.text(rect.get_x() + rect.get_width() / 2, rect.get_height() + err_hi + 1.4,
+                f"{rect.get_height():.1f}%", ha="center", va="bottom", fontsize=13, fontweight="bold")
+    ax.set_xticks(x, ["vs. CT A-heavy", "vs. CT B-heavy"], fontsize=13)
+    ax.tick_params(axis="y", labelsize=13)
+    ax.set_ylabel("T B-direction rate (%)", fontsize=13.5)
+    ax.set_ylim(0, 68)
+    ax.set_title(f"(a) Planted Collider vs. 15 s T-Intent (n = {n_ar:,})", fontsize=14, fontweight="bold", loc="left", pad=10)
+    ax.legend(fontsize=13, frameon=False, loc="upper right")
+
+    # Panel (b)
+    ax = axes[1]
+    keep_metrics = ["Y_t", "U_fh_g0.8", "U_fh_g0.9", "U_fh_g1.0", "net_surv_eq_norm"]
+    sub_b = bell_df[bell_df.metric.isin(keep_metrics)].copy()
+    sub_b["ord"] = sub_b.metric.map({m: i for i, m in enumerate(keep_metrics)})
+    sub_b = sub_b.sort_values("ord").reset_index(drop=True)
+    y = np.arange(len(sub_b))[::-1]
+    labels_b = {
+        "Y_t": "Static win Y_t",
+        "U_fh_g0.8": "Bellman U_t (γ=0.8)",
+        "U_fh_g0.9": "Bellman U_t (γ=0.9)",
+        "U_fh_g1.0": "Bellman U_t (γ=1.0)",
+        "net_surv_eq_norm": "Net surv. equip (/25k)",
+    }
+    ax.axvspan(-5, 5, color=PC["band"], alpha=0.85)
+    ax.axvline(-5, color=PC["ok"], lw=1.0, ls="--", alpha=0.7)
+    ax.axvline(5, color=PC["ok"], lw=1.0, ls="--", alpha=0.7)
+    ax.axvline(0, color=PC["ink"], lw=0.9, ls=":")
+    ax.errorbar(sub_b.beta_pp, y, xerr=[sub_b.beta_pp - sub_b.ci95_lo, sub_b.ci95_hi - sub_b.beta_pp],
+                fmt="none", ecolor=PC["mute"], capsize=5, lw=2.4)
+    cols_b = [PC["ink"] if m == "Y_t" else PC["B"] for m in sub_b.metric]
+    ax.scatter(sub_b.beta_pp, y, c=cols_b, s=85, zorder=3)
+    for yi, rw in zip(y, sub_b.itertuples()):
+        ax.annotate(f"TOST p={rw.tost5_p:.1e}", (rw.beta_pp, yi), xytext=(0, 12), textcoords="offset points",
+                    ha="center", fontsize=13, color="#1B5E37", zorder=5,
+                    bbox=dict(boxstyle="round,pad=0.18", fc="#E8F5EC", ec="#86C59B", lw=0.8, alpha=0.96))
+    ax.set_yticks(y, [labels_b[m] for m in sub_b.metric], fontsize=13)
+    ax.set_xlim(-5.8, 5.8)
+    ax.set_xticks([-5, -2.5, 0, 2.5, 5])
+    ax.tick_params(axis="x", labelsize=13)
+    ax.set_ylim(-0.6, len(sub_b) - 0.15)
+    ax.set_xlabel("B-heavy − A-heavy payoff gap (pp, ±5 pp band)", fontsize=13.5)
+    ax.set_title("(b) Static Win vs. MR12 Dynamic Bellman Value U_t", fontsize=14, fontweight="bold", loc="left", pad=10)
+
+    save(fig, OUT / "fig_statml_game_mdp.png", pad_inches=0.14)
+
+
 def web_data(d, pos, k, supp=None):
     teams = pd.read_csv(RES / "rq1/rq0_team_shares.csv")
     # 回合查看器：每队最多 12 回合，固定种子
@@ -612,7 +850,9 @@ def web_data(d, pos, k, supp=None):
                 dev_rows.append(cells[:5])
     t2 = pd.read_csv(RES / "calibration/type1_summary.csv")
     out = {"null_hist": {"counts": cnt.tolist(), "edges": edges.round(4).tolist()},
-           "rq4_quintiles": q.round(4).to_dict("records"), "dev_rows": dev_rows,
+           "rq4_quintiles": q.round(4).to_dict("records"),
+           "rq4_summary": _parse_rq4_summary(k["RQ4_text"]),
+           "dev_rows": dev_rows,
            "type1": t2.round(4).to_dict("records"),
            "teams": teams.round(4).to_dict("records"), "rounds": rounds.to_dict("records"), "points": pts,
            "places": pc, "by_year": by_year, "b10_dist": {str(a): int(b) for a, b in b10.items()},
@@ -636,6 +876,8 @@ def main():
     fig_rq2e(k, d)
     fig_rq4(k, d)
     fig_triangulation(k, supp)
+    fig_statml_latent_bayes(k, supp)
+    fig_statml_game_mdp(supp)
     json.dump(clean(web_data(d, pos, k, supp)), open(OUT / "web_data.json", "w", encoding="utf-8"), ensure_ascii=False, allow_nan=False)
     print(json.dumps({x: k[x] for x in ["main", "H1", "H2", "H3", "holm_family"]}, ensure_ascii=False, indent=1))
 
