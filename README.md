@@ -77,7 +77,8 @@ python3 analysis/run_all.py --check
 - 会依次运行：数据模块、标签有效性、RQ1、RQ2、RQ2b、RQ3、汇总图，最后生成网页。
 - 加 `--check` 时，跑完会和 `results/summary/key_numbers_reference.json` 比对，正常输出“复现检查：全部一致”。
 - 加 `--full` 时，还会重跑检验校准的模拟（多进程并行，4 核约 20–30 分钟；`--jobs N` 指定进程数），一般不需要。
-- 加 `--supp` 时，还会运行冻结后补充分析（无监督站位、2×2 收益矩阵、跨地图、贝叶斯），约 5 分钟。贝叶斯部分需要先 `pip install jax==0.6.2 numpyro==0.19.0`。
+- 加 `--supp` 时，还会运行冻结后补充分析（无监督站位、2×2 收益矩阵、跨地图、贝叶斯），约 3–5 分钟。贝叶斯部分需要先 `pip install -r requirements-supp.txt`。
+- 若有意更新关键数值基准，可运行 `python3 analysis/run_all.py --update-ref` 将 `results/summary/key_numbers.json` 同步到 `results/summary/key_numbers_reference.json`。
 
 ### 5.（可选）重新生成 Word 报告
 
@@ -147,7 +148,7 @@ cd .. && node analysis/build_report.js     # 输出到 项目报告/项目报告
 
 ### 待办
 
-1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图（V01–V60），独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后运行 `python3 analysis/e1_human_kappa.py` 计算 κ（标准 ≥ 0.7）。答案在 `results/e1_answer_key_DO_NOT_OPEN/answer_key.csv`（不入库，评审在自己的克隆里看不到。2026-11-30 已用新种子重新抽样：git 历史里能找到的是作废的第一批 R01–R60，与本批没有重叠）。重跑 `run_all.py` 不会覆盖已填写的评分表。
+1. **人工核验：**两名组员在看不到标签的情况下，分别打开 `results/e1/review_images/` 中的 60 张图（V01–V60），独立填写 `results/e1/rating_sheet.csv`（A 侧重 / B 侧重 / 无法判断）。完成后运行 `python3 analysis/e1_human_kappa.py` 计算 κ（标准 ≥ 0.7，同时报告剔除 U 与 U 计为不一致两种口径）。答案在 `results/e1_answer_key_DO_NOT_OPEN/answer_key.csv`（不入库，评审在自己的克隆里看不到；2026-11-30 已用新种子 20261130 重新抽样，脚本自动排除 `results/e1/excluded_v1_rounds.csv` 中记录的已作废第一批 R01–R60 所在回合，与本批零重叠）。重跑 `run_all.py` 不会覆盖已有的 `V01..V60.png` 或 `rating_sheet.csv`。
 2. **幻灯片与视频：**23 页英文幻灯片（`汇报幻灯片/CS2_Minimax_Slides.pptx` / `.pdf`）与 4 人讲稿备注已生成，4 位组员姓名已写入 `汇报幻灯片/team.json`；如分配到 Group ID，将其填入 `team.json` 的 `group_id` 并重跑 `node analysis/build_slides.js` 即可自动更新首页，随后按每人约 4.3–4.5 分钟分段出镜录屏（总计约 17.5 分钟）。
 3. **提交前：**已完成人类 κ 后重跑 `node analysis/build_slides.js` 与 PDF 导出以同步第 7/22 页核验状态；确认 `汇报幻灯片/team.json` 中的 Group ID。
 
